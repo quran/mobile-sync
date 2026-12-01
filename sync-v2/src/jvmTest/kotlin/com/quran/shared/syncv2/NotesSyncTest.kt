@@ -59,7 +59,7 @@ class NotesSyncTest {
     fun `a body the server would refuse is held and the rest syncs`() = FakeSyncServer().use { server ->
         Device(server).use { device ->
             device.addNote("12345", "1:1", t(0))
-            device.addNote("a".repeat(9_998) + "&", "1:2", t(1))
+            device.addNote("a".repeat(10_000) + "&", "1:2", t(1))
             device.addNote("Long enough", "1:3", t(2))
 
             assertEquals(listOf("BODY_LENGTH", "BODY_LENGTH"), device.settle().held.map { it.reason })

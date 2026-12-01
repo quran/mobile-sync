@@ -43,7 +43,7 @@ class ObservabilityScenariosTest {
             assertFailsWith<TextLengthLimitException> { phone.data.addNote("short", 1, 1, 1, 1) },
             assertFailsWith<TextLengthLimitException> { phone.data.addNote("x".repeat(10_001), 1, 1, 1, 1) },
             assertFailsWith<TextLengthLimitException> {
-                phone.data.updateNote(phone.note("A note to edit later").id, "<".repeat(2_501))
+                phone.data.updateNote(phone.note("A note to edit later").id, "x".repeat(10_001))
             },
             assertFailsWith<TextLengthLimitException> { phone.data.addCollection(" ") },
             assertFailsWith<TextLengthLimitException> { phone.data.updateCollection(study.id, "y".repeat(256)) }
@@ -53,7 +53,7 @@ class ObservabilityScenariosTest {
             listOf(
                 listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_SHORT, 6, 5),
                 listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_LONG, 10_000, 10_001),
-                listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_LONG, 10_000, 10_004),
+                listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_LONG, 10_000, 10_001),
                 listOf(TextLengthField.COLLECTION_NAME, TextLengthBound.TOO_SHORT, 1, 0),
                 listOf(TextLengthField.COLLECTION_NAME, TextLengthBound.TOO_LONG, 255, 256)
             ),

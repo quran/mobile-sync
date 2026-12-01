@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * The website, writing straight into [account]'s server data with the backend's REST semantics.
  * It needs no sync head, so it can write between a device's GET and POST. Text goes through the
- * same `htmlStrip()` rule as the REST validators.
+ * same rules as the REST validators: `htmlStrip()` for names, [noteInputBody] for note bodies.
  */
 class WebActor internal constructor(private val server: FakeSyncServer, val account: String) {
     private fun <T> write(block: AccountRules.(FakeAccount) -> T): T = synchronized(server.lock) {
@@ -88,11 +88,10 @@ class WebActor internal constructor(private val server: FakeSyncServer, val acco
     /** Archives a note on QuranReflect (`archivedAt`). */
     fun archiveNote(id: String) = write { account -> notes.archiveNote(id, account.now()) }
 
-    fun noteId(body: String): String? = write { account -> account.notes.values.firstOrNull { it.body == body }?.id }
+    /** The note whose text is [body], as typed (the server stores it encoded). */
+    fun noteId(body: String): String? = write { account -> account.notes.values.firstOrNull { lodashUnescape(it.body) == body }?.id }
 
-    private fun noteBody(body: String): String = text(body, "body").also {
-        if (it.length !in 6..10_000) throw validationError("\"body\" length must be between 6 and 10000 characters")
-    }
+    private fun noteBody(body: String): String = noteInputBody(body)
     // endregion
 
     // region Reading bookmarks and sessions

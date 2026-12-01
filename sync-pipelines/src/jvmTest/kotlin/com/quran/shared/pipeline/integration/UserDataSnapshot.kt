@@ -6,6 +6,7 @@ import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.pipeline.QuranDataService
 import com.quran.shared.pipeline.integration.server.CollectionRules
 import com.quran.shared.pipeline.integration.server.ServerState
+import com.quran.shared.pipeline.integration.server.lodashUnescape
 import kotlinx.coroutines.flow.first
 
 /**
@@ -59,7 +60,7 @@ data class UserDataSnapshot(
                 .mapNotNull { ayahs[it.bookmarkId] }.map { "${it.key}:${it.verse}" }
             val (highlightCollections, userCollections) = state.collections.partition { CollectionRules.isSystemName(it.name) }
             return UserDataSnapshot(
-                notes = state.notes.map { note(unescape(it.body), it.ranges.joinToString(",")) }.sorted(),
+                notes = state.notes.map { note(lodashUnescape(it.body), it.ranges.joinToString(",")) }.sorted(),
                 favorites = state.bookmarks.filter { it.inDefault && it.type == "ayah" }.map { "${it.key}:${it.verse}" }.sorted(),
                 collections = userCollections.map { collection(unescape(it.name), versesOf(it.id)) }.sorted(),
                 highlights = highlightCollections
@@ -90,7 +91,7 @@ data class UserDataSnapshot(
             else -> error("Unknown reading bookmark slot $name")
         }
 
-        /** The client's inverse of the server's `&`, `<` and `>` escaping. */
+        /** The client's inverse of the server's `&`, `<` and `>` escaping of collection names. */
         private fun unescape(text: String) = text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     }
 }

@@ -66,7 +66,7 @@ class NotesTypeTest {
     fun notes_map_from_the_server_with_their_archived_state() {
         val entries = listOf(
             entry("n1", buildJsonObject {
-                put("body", "a &lt;b&gt; &amp; c")
+                put("body", "a &lt;b&gt; &amp; c &quot;hi&quot; &#39;x&#39; &amp;lt;")
                 put("ranges", JsonArray(listOf(JsonPrimitive("2:255-2:256"), JsonPrimitive("3:18-3:18"))))
                 put("clientCreatedAt", "2026-01-01T00:00:00Z")
                 put("archivedAt", JsonNull)
@@ -83,20 +83,21 @@ class NotesTypeTest {
 
         assertEquals(2, items.size, "{} is skipped")
         assertEquals(listOf(NoteRange(2, 255, 2, 256), NoteRange(3, 18, 3, 18)), items[0].ranges)
-        assertEquals("a <b> & c", items[0].body)
+        assertEquals("a <b> & c \"hi\" 'x' &lt;", items[0].body, "decoded once")
         assertNull(items[0].archivedAt)
         assertEquals(1_767_312_000_000L, items[1].archivedAt, "an archived note is a note, not a delete")
     }
 
     @Test
-    fun an_update_sends_the_escaped_body_and_its_time_only() {
-        val state = NotesType.noteState("x < y", listOf(NoteRange(1, 1, 1, 7)), 1, 2, archivedAt = 3)
+    fun an_update_sends_the_plain_body_and_its_time_only() {
+        val state = NotesType.noteState("x < y & \"z\" &lt;", listOf(NoteRange(1, 1, 1, 7)), 1, 2, archivedAt = 3)
 
         val update = type.mutation(Change.Update("n1", state, state), refs).data!!
         val create = type.mutation(Change.Create(state), refs).data!!
 
         assertEquals(setOf("body", "clientUpdatedAt"), update.keys)
-        assertEquals(JsonPrimitive("x &lt; y"), update["body"])
+        assertEquals(JsonPrimitive("x < y & \"z\" &lt;"), update["body"], "the server encodes it")
+        assertEquals(JsonPrimitive("x < y & \"z\" &lt;"), create["body"])
         assertEquals(JsonArray(listOf(JsonPrimitive("1:1-1:7"))), create["ranges"])
         assertEquals("INVALID_RANGE", type.validate(Change.Create(NotesType.noteState("Long enough", listOf(NoteRange(1, 8, 1, 8)), 1, 1))))
         assertEquals("BODY_LENGTH", type.validate(Change.Update("n1", state, NotesType.noteState("short", emptyList(), 1, 1))))

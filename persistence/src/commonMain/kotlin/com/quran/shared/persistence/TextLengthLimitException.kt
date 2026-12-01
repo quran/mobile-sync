@@ -16,7 +16,8 @@ enum class TextLengthBound {
  * Thrown when a note body or collection name is outside the server's length limits.
  *
  * @property limit the minimum for [TextLengthBound.TOO_SHORT], or the maximum for [TextLengthBound.TOO_LONG].
- * @property length the length as the server measures it: trimmed, HTML-escaped, in UTF-16 code units.
+ * @property length the length as the server measures it, in UTF-16 code units: a note body trimmed (before the server
+ *   encodes it), a collection name trimmed and HTML-escaped.
  */
 class TextLengthLimitException(
     val field: TextLengthField,

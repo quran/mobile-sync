@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class ServerTextLimitTest {
 
     @Test
-    fun `note body limits are measured on the trimmed escaped text`() {
+    fun `note body limits are measured on the trimmed plain text`() {
         val limit = ServerTextLimit.NOTE_BODY
 
         assertFalse(limit.accepts("a".repeat(5)))
@@ -16,10 +16,11 @@ class ServerTextLimitTest {
         assertTrue(limit.accepts("a".repeat(10_000)))
         assertFalse(limit.accepts("a".repeat(10_001)))
         assertFalse(limit.accepts("  Good \n"))
-        assertTrue(limit.accepts("a&b"))
-        assertEquals(10_001, limit.serverLength("a".repeat(9_996) + "&"))
-        assertFalse(limit.accepts("a".repeat(9_996) + "&"))
-        assertTrue(limit.accepts("a".repeat(9_995) + "&"))
+        assertFalse(limit.accepts("a&b<>"), "five characters, however long encoded")
+        assertEquals(6, limit.serverLength(" a&<>\"' \n"), "the server validates before encoding")
+        assertEquals(10_000, limit.serverLength("a".repeat(9_995) + "&<>\"'"))
+        assertTrue(limit.accepts("a".repeat(9_999) + "&"))
+        assertFalse(limit.accepts("a".repeat(10_000) + "&"))
     }
 
     @Test

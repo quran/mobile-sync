@@ -163,12 +163,11 @@ internal object ResourceSchemas {
         timestamps()
     }.build()
 
+    /** `noteInputBodyValidator` ([noteInputBody]). */
     private fun Out.noteBody(): String {
-        val body = stripped("body") ?: throw validationError("\"body\" is required")
-        // Joi checks min and max on the value htmlStrip returned: sanitized, escaped and trimmed.
-        if (body.length < 6) throw validationError("\"body\" length must be at least 6 characters long")
-        if (body.length > 10_000) throw validationError("\"body\" length must be less than or equal to 10000 characters long")
-        return body
+        val value = data["body"] ?: throw validationError("\"body\" is required")
+        val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw validationError("\"body\" must be a string")
+        return noteInputBody(text)
     }
 
     private fun session(data: JsonObject): JsonObject = Out(data, TIMESTAMPS + setOf("chapterNumber", "verseNumber")).apply {

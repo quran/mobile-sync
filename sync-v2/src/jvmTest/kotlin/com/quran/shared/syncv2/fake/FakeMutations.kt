@@ -58,11 +58,11 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
         }
     }
 
-    /** Joi: `htmlStrip().min(6).max(10000)`. */
+    /** `noteInputBodyValidator`: Joi `trim().min(6).max(10000)` on the plain text, then lodash `escape`; no tag stripping. */
     private fun validBody(data: JsonObject): String {
-        val body = sanitizeHtml(data.str("body") ?: throw invalid("\"body\" is required"))
+        val body = (data.str("body") ?: throw invalid("\"body\" is required")).trimLikeServer()
         if (body.length !in 6..10_000) throw invalid("\"body\" length must be 6..10000")
-        return body
+        return lodashEscape(body)
     }
 
     /** Applies validated data; returns the resource id the POST response reports. */
@@ -357,6 +357,10 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
         private val NON_TEXT_TAGS = Regex("<(script|style|textarea|option)\\b[^>]*>.*?</\\1\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val COMMENTS = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
         private val TAGS = Regex("</?[A-Za-z][^>]*>")
+
+        /** lodash `escape`: `&`, `<`, `>`, `"` and `'` become `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&#39;`. */
+        fun lodashEscape(text: String): String = text
+            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
         /**
          * sanitize-html with `allowedTags: []` as Joi's `htmlStrip()` calls it: tags are dropped (script and style with

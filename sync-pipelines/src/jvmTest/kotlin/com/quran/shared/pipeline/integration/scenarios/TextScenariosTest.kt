@@ -18,22 +18,26 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * Text handling. The fake's `htmlStrip` is a model of sanitize-html that has
- * not been checked against the real library; expectations that depend on it are marked.
+ * Text handling. Note bodies are sent as plain text and stored lodash-escaped once (`noteInputBodyValidator`);
+ * collection names go through sanitize-html. The fake's `htmlStrip` is a model of sanitize-html that has not been
+ * checked against the real library; expectations that depend on it are marked.
  */
 class TextScenariosTest {
 
     @Test
-    fun `TXT-01 note text with ampersands and angle brackets round-trips exactly`() = syncScenario {
+    fun `TXT-01 note text with quotes, markup and entity-like text round-trips exactly`() = syncScenario {
         val (phone, tablet) = signedIn("phone", "tablet")
-        val typed = "x<y & a>b <b>tag</b> \"q\""
+        val typed = "x<y & a>b <b>tag</b> \"q\" it's &lt; &amp;quot;"
 
         phone.data.addNote(typed, 1, 1, 1, 7)
         assertSucceeded(phone.syncNow())
         assertSucceeded(tablet.syncNow())
 
-        // unverified vs sanitize-html: the client's escaped text decodes and re-escapes unchanged, quotes stay as typed.
-        assertEquals(listOf("x&lt;y &amp; a&gt;b &lt;b&gt;tag&lt;/b&gt; \"q\""), server.state(ALICE).notes.map { it.body })
+        assertEquals(
+            listOf("x&lt;y &amp; a&gt;b &lt;b&gt;tag&lt;/b&gt; &quot;q&quot; it&#39;s &amp;lt; &amp;amp;quot;"),
+            server.state(ALICE).notes.map { it.body },
+            "sent as plain text, encoded once by the server"
+        )
         assertEquals(listOf(typed), phone.noteBodies())
         assertEquals(listOf(typed), tablet.noteBodies())
         listOf(phone, tablet).forEach { device ->
@@ -77,31 +81,52 @@ class TextScenariosTest {
     }
 
     @Test
-    fun `TXT-02 web input with HTML tags`() = syncScenario {
+    fun `TXT-02 web input with HTML tags is kept as text`() = syncScenario {
         val (phone) = signedIn("phone")
 
         web(ALICE).createNote("<b>bold</b> text", "2:255-2:255")
         val runs = listOf(phone.syncNow(), phone.syncNow())
 
         runs.forEach(::assertSucceeded)
-        assertEquals(listOf("bold text"), server.state(ALICE).notes.map { it.body }, "stored tag-stripped")
-        assertEquals(listOf("bold text"), phone.noteBodies())
+        assertEquals(listOf("&lt;b&gt;bold&lt;/b&gt; text"), server.state(ALICE).notes.map { it.body }, "stored encoded")
+        assertEquals(listOf("<b>bold</b> text"), phone.noteBodies())
         assertEquals(0, runs.sumOf { it.posts }, "nothing pushed back")
         assertConverged(ALICE, phone)
     }
 
     @Test
-    fun `TXT-04 note length limits are enforced locally after escaping`() = syncScenario {
+    fun `TXT-12 quotes in a web note show as typed, and an edit on the phone is encoded once`() = syncScenario {
+        val (phone, tablet) = signedIn("phone", "tablet")
+        web(ALICE).createNote("\"hi\" 'x' & <y>", "2:255-2:255")
+        syncAll(phone, tablet).forEach(::assertSucceeded)
+        assertEquals(listOf("&quot;hi&quot; &#39;x&#39; &amp; &lt;y&gt;"), server.state(ALICE).notes.map { it.body })
+        assertEquals(listOf("\"hi\" 'x' & <y>"), phone.noteBodies())
+
+        phone.data.updateNote(phone.note("\"hi\" 'x' & <y>").id, "\"hi\" 'x' & <y> &quot;")
+        syncAll(phone, tablet).forEach(::assertSucceeded)
+
+        assertEquals(listOf("&quot;hi&quot; &#39;x&#39; &amp; &lt;y&gt; &amp;quot;"), server.state(ALICE).notes.map { it.body })
+        listOf(phone, tablet).forEach { device ->
+            assertEquals(listOf("\"hi\" 'x' & <y> &quot;"), device.noteBodies(), device.name)
+            val run = device.syncNow()
+            assertSucceeded(run)
+            assertEquals(0, run.posts, "${device.name} pushed again")
+        }
+        assertConverged(ALICE, phone, tablet)
+    }
+
+    @Test
+    fun `TXT-04 note length limits are enforced locally on the plain text, as the server checks before encoding`() = syncScenario {
         val (phone) = signedIn("phone")
 
-        val tooShort = assertFailsWith<TextLengthLimitException> { phone.data.addNote("12345", 1, 1, 1, 1) }
-        val tooLong = assertFailsWith<TextLengthLimitException> { phone.data.addNote("a".repeat(9_998) + "&", 1, 2, 1, 2) }
-        phone.data.addNote("b".repeat(10_000), 1, 3, 1, 3)
+        val tooShort = assertFailsWith<TextLengthLimitException> { phone.data.addNote("<&\"'>", 1, 1, 1, 1) }
+        val tooLong = assertFailsWith<TextLengthLimitException> { phone.data.addNote("a".repeat(10_000) + "&", 1, 2, 1, 2) }
+        phone.data.addNote("b".repeat(9_999) + "&", 1, 3, 1, 3)
 
         assertEquals(listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_SHORT, 6, 5), tooShort.parts())
-        assertEquals(listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_LONG, 10_000, 10_003), tooLong.parts())
+        assertEquals(listOf(TextLengthField.NOTE_BODY, TextLengthBound.TOO_LONG, 10_000, 10_001), tooLong.parts())
         assertSucceeded(phone.syncNow())
-        assertEquals(listOf(10_000), server.state(ALICE).notes.map { it.body.length })
+        assertEquals(listOf(10_004), server.state(ALICE).notes.map { it.body.length }, "stored encoded")
         assertConverged(ALICE, phone)
     }
 
