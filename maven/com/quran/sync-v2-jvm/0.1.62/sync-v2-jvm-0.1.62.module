@@ -1,0 +1,165 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../sync-v2/0.1.62/sync-v2-0.1.62.module",
+    "group": "com.quran",
+    "module": "sync-v2",
+    "version": "0.1.62",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sync-v2-jvm-0.1.62.jar",
+          "url": "sync-v2-jvm-0.1.62.jar",
+          "size": 486600,
+          "sha512": "2594ea8823ea0fd636b07d812d833e9b4ffc278c26d6e86d33bb40255374b8034aaeeca86c31a3825be8292610ef765ddcebbde95910b4486609f5957be1ca3d",
+          "sha256": "b89f148c643928b33866869eca475675bb9e5b1726b6f6385f01a6b289abba5a",
+          "sha1": "15aad9bbd562554cf4efae07df52465b2c834cfb",
+          "md5": "0488a754f5aac2f6c4a576c58ee28031"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.62"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sync-v2-jvm-0.1.62.jar",
+          "url": "sync-v2-jvm-0.1.62.jar",
+          "size": 486600,
+          "sha512": "2594ea8823ea0fd636b07d812d833e9b4ffc278c26d6e86d33bb40255374b8034aaeeca86c31a3825be8292610ef765ddcebbde95910b4486609f5957be1ca3d",
+          "sha256": "b89f148c643928b33866869eca475675bb9e5b1726b6f6385f01a6b289abba5a",
+          "sha1": "15aad9bbd562554cf4efae07df52465b2c834cfb",
+          "md5": "0488a754f5aac2f6c4a576c58ee28031"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "sync-v2-jvm-0.1.62-sources.jar",
+          "url": "sync-v2-jvm-0.1.62-sources.jar",
+          "size": 78442,
+          "sha512": "94174e6dd018f1a3dc1c1a07e53d008bf7f4dcc23426a1a6ad1331f973d9c8d17d41345c45801ecce54a833be638ab017856f00a8a4158efddbff3e5dba6c63c",
+          "sha256": "936a2b8d2b8710591ce9988a5f267365dd9c106aa6c3b08ff0cbdbd988789bbb",
+          "sha1": "79de28937eae07ee57d93d3a35d3a644765e5f9b",
+          "md5": "601243b0c9478036572767cea48cae95"
+        }
+      ]
+    }
+  ]
+}

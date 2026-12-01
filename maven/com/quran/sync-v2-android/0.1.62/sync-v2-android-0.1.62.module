@@ -1,0 +1,165 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../sync-v2/0.1.62/sync-v2-0.1.62.module",
+    "group": "com.quran",
+    "module": "sync-v2",
+    "version": "0.1.62",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sync-v2.aar",
+          "url": "sync-v2-android-0.1.62.aar",
+          "size": 459528,
+          "sha512": "7d6353029cd8ef7d288261541bf987e3aeca882aa6aac297f0195cad14c44ae179f06095346317af2028b487229549bc3136dca4ceeb70d0b4617cbe671b12e8",
+          "sha256": "404b220857309388e440689cc7b30786cad8c00bbbb6b9a76c846cb2edcaece7",
+          "sha1": "7357568e16afe01bba7cecff426a81d5c2219bf7",
+          "md5": "33c2bf30d9177667fd0a78d0a5f07102"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.1"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.62"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "sync-v2.aar",
+          "url": "sync-v2-android-0.1.62.aar",
+          "size": 459528,
+          "sha512": "7d6353029cd8ef7d288261541bf987e3aeca882aa6aac297f0195cad14c44ae179f06095346317af2028b487229549bc3136dca4ceeb70d0b4617cbe671b12e8",
+          "sha256": "404b220857309388e440689cc7b30786cad8c00bbbb6b9a76c846cb2edcaece7",
+          "sha1": "7357568e16afe01bba7cecff426a81d5c2219bf7",
+          "md5": "33c2bf30d9177667fd0a78d0a5f07102"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "sync-v2-android-0.1.62-sources.jar",
+          "url": "sync-v2-android-0.1.62-sources.jar",
+          "size": 78442,
+          "sha512": "94174e6dd018f1a3dc1c1a07e53d008bf7f4dcc23426a1a6ad1331f973d9c8d17d41345c45801ecce54a833be638ab017856f00a8a4158efddbff3e5dba6c63c",
+          "sha256": "936a2b8d2b8710591ce9988a5f267365dd9c106aa6c3b08ff0cbdbd988789bbb",
+          "sha1": "79de28937eae07ee57d93d3a35d3a644765e5f9b",
+          "md5": "601243b0c9478036572767cea48cae95"
+        }
+      ]
+    }
+  ]
+}
