@@ -38,7 +38,8 @@ fun String.unescapeNoteBody(): String = NOTE_BODY_ENTITY.replace(this) { match -
         "lt" -> "<"
         "gt" -> ">"
         "quot" -> "\""
-        else -> "'"
+        "#39" -> "'"
+        else -> match.value
     }
 }
 
