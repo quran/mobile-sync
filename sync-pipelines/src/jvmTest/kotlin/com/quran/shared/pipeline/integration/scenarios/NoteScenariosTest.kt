@@ -224,7 +224,7 @@ class NoteScenariosTest {
         assertSucceeded(phone.syncNow())
         assertSucceeded(tablet.syncNow())
         syncUntilQuiescent(phone, tablet)
-        assertEquals(listOf("The tablet's newer edit"), server.state(ALICE).notes.map { it.body }, "newest edit")
+        assertEquals(listOf("The tablet&#39;s newer edit"), server.state(ALICE).notes.map { it.body }, "newest edit, stored encoded")
         assertConverged(ALICE, phone, tablet)
     }
 

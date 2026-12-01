@@ -40,6 +40,18 @@ class FakeSyncServerTest {
     }
 
     @Test
+    fun `note bodies are trimmed, length-checked as plain text, then lodash-escaped once`() {
+        assertEquals("&lt;b&gt;bold&lt;/b&gt; &amp; &quot;q&quot; it&#39;s &amp;lt;", noteInputBody("\n <b>bold</b> & \"q\" it's &lt; "))
+        assertEquals(10_004, noteInputBody("a".repeat(9_999) + "&").length, "10,000 before encoding")
+        assertEquals("\"body\" length must be at least 6 characters long", runCatching { noteInputBody(" <><> ") }.exceptionOrNull()?.message)
+        assertEquals(
+            "\"body\" length must be less than or equal to 10000 characters long",
+            runCatching { noteInputBody("a".repeat(10_000) + "&") }.exceptionOrNull()?.message
+        )
+        assertEquals("&lt; \"hi\" 'x' &apos; &#34;", lodashUnescape("&amp;lt; &quot;hi&quot; &#39;x&#39; &apos; &#34;"))
+    }
+
+    @Test
     fun `body validation runs before the head check`() {
         val stale = post(lastMutationAt = 1, mutation("NOTE", "UPDATE", resourceId = "n1", data = """{"body":"Edited text","ranges":["2:255-2:255"]}"""))
 
@@ -153,10 +165,10 @@ class FakeSyncServerTest {
         val response = post(server.head(ALICE), mutation("NOTE", "CREATE", data = """{"body":"  <i>Patience</i> & light  ","ranges":["2:153-2:153"]}"""))
         val echo = Json.parseToJsonElement(response.body()).jsonObject["data"]!!.jsonObject["mutations"]!!.jsonArray.single().jsonObject
 
-        assertEquals("Patience &amp; light", echo["data"]!!.jsonObject.str("body"))
+        assertEquals("&lt;i&gt;Patience&lt;/i&gt; &amp; light", echo["data"]!!.jsonObject.str("body"))
         assertEquals("false", echo["data"]!!.jsonObject["saveToQR"].toString())
         val entry = get(since = 0).single { it.str("resource") == "NOTE" }
-        assertEquals("Patience &amp; light", entry["data"]!!.jsonObject.str("body"))
+        assertEquals("&lt;i&gt;Patience&lt;/i&gt; &amp; light", entry["data"]!!.jsonObject.str("body"))
         assertEquals(echo.str("resourceId"), entry.str("resourceId"))
     }
 

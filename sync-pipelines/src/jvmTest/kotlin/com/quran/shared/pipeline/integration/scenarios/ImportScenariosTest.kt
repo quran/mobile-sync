@@ -264,7 +264,7 @@ class ImportScenariosTest {
         assertSucceeded(phone.login(BOB))
         syncUntilQuiescent(phone)
 
-        assertEquals(listOf("Bob's own reflection"), server.state(BOB).notes.map { it.body }, "legacy data reached the other account")
+        assertEquals(listOf("Bob&#39;s own reflection"), server.state(BOB).notes.map { it.body }, "legacy data reached the other account")
         assertEquals(listOf("Bob's own reflection"), phone.noteBodies())
         assertConverged(BOB, phone)
     }

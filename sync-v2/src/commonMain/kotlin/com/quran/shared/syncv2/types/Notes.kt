@@ -2,9 +2,8 @@ package com.quran.shared.syncv2.types
 
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.mutations.collapseServerWhitespace
-import com.quran.shared.mutations.escapeServerText
 import com.quran.shared.mutations.trimLikeServer
-import com.quran.shared.mutations.unescapeServerText
+import com.quran.shared.mutations.unescapeNoteBody
 import com.quran.shared.syncv2.Change
 import com.quran.shared.syncv2.Field
 import com.quran.shared.syncv2.LinkKey
@@ -151,7 +150,8 @@ class NotesType(private val database: SyncV2Database) : SyncType {
         val id = entry.resourceId ?: return null
         if (entry.type == "DELETE") return RemoteItem.Deleted(id, entry.timestamp)
         // `{}`: the note vanished between the server's queries.
-        val body = entry.data.string("body")?.unescapeServerText() ?: return null
+        // Stored and returned lodash-escaped once; decoded once here, and sent back as plain text.
+        val body = entry.data.string("body")?.unescapeNoteBody() ?: return null
         val ranges = (entry.data["ranges"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull?.let(NoteRange::parse) }
         if (ranges.isNullOrEmpty() || ranges.any { it == null }) {
             return RemoteItem.Unresolved(id, "unreadable ranges ${entry.data["ranges"]}", entry.timestamp)
@@ -164,13 +164,13 @@ class NotesType(private val database: SyncV2Database) : SyncType {
 
     override fun mutation(change: Change, refs: Refs): OutgoingMutation = when (change) {
         is Change.Create -> OutgoingMutation("CREATE", name, null, buildJsonObject {
-            put("body", change.state[BODY].escapeServerText())
+            put("body", change.state[BODY])
             put("ranges", JsonArray(ranges(change.state).map { JsonPrimitive(it.toString()) }))
             put("clientCreatedAt", isoTime(change.state[CREATED_AT]))
             put("clientUpdatedAt", isoTime(change.state[UPDATED_AT]))
         })
         is Change.Update -> OutgoingMutation("UPDATE", name, change.remoteId, buildJsonObject {
-            put("body", change.state[BODY].escapeServerText())
+            put("body", change.state[BODY])
             put("clientUpdatedAt", isoTime(change.state[UPDATED_AT]))
         })
         is Change.Delete -> OutgoingMutation("DELETE", name, change.remoteId, null)
