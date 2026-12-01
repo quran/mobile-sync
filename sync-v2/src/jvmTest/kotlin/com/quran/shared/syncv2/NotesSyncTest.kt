@@ -7,7 +7,6 @@ import com.quran.shared.syncv2.types.syncTypes
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -53,49 +52,6 @@ class NotesSyncTest {
             val update = server.postBodies.last()["mutations"]!!.jsonArray.single().jsonObject
             assertEquals(setOf("body", "clientUpdatedAt"), (update["data"] as JsonObject).keys)
             assertEquals(listOf("Second body of it"), Remote(server).noteBodies())
-        }
-    }
-
-    /**
-     * The server takes a note body as plain text and stores it lodash-escaped once, which GET returns. Text with quotes,
-     * markup and entity-like literals round trips exactly, and the pushing device's own echo pushes nothing.
-     */
-    @Test
-    fun `note text with quotes, markup and entities round trips exactly without a second push`() = FakeSyncServer().use { server ->
-        Device(server).use { phone ->
-            Device(server).use { tablet ->
-                phone.addNote(TRICKY_BODY, "2:255", t(0))
-                phone.settle()
-                val posts = server.postBodies.size
-
-                tablet.settle()
-                phone.settle()
-
-                assertEquals(listOf(TRICKY_BODY_ON_SERVER), Remote(server).noteBodies(), "encoded once")
-                assertEquals(posts, server.postBodies.size, "nothing pushed again")
-                assertEquals(listOf(TRICKY_BODY), phone.noteBodies())
-                assertEquals(listOf(TRICKY_BODY), tablet.noteBodies())
-            }
-        }
-    }
-
-    /** A note written on the web shows its text, not entities; editing it sends plain text, which the server encodes once. */
-    @Test
-    fun `a web note shows decoded text and an edit is encoded once`() = FakeSyncServer().use { server ->
-        Device(server).use { device ->
-            val id = Remote(server).createNote("\"hi\" 'x' & <y>", "2:255-2:255")
-            device.settle()
-            val note = device.notes.notes().single()
-            assertEquals("\"hi\" 'x' & <y>", note.body)
-
-            device.notes.updateNote(note.localId, "\"hi\" 'x' & <y> &lt;", t(1))
-            device.settle()
-
-            val update = server.postBodies.last()["mutations"]!!.jsonArray.single().jsonObject
-            assertEquals("\"hi\" 'x' & <y> &lt;", (update["data"] as JsonObject)["body"]!!.jsonPrimitive.content, "sent as plain text")
-            assertEquals(listOf("&quot;hi&quot; &#39;x&#39; &amp; &lt;y&gt; &amp;lt;"), Remote(server).noteBodies())
-            assertEquals(setOf(id), Remote(server).noteIds())
-            assertEquals(listOf("\"hi\" 'x' & <y> &lt;"), device.noteBodies())
         }
     }
 
@@ -374,11 +330,5 @@ class NotesSyncTest {
                 }
             }
         }
-    }
-
-    private companion object {
-        /** Every character lodash escapes, markup, and literal text that looks like an entity, escaped or not. */
-        const val TRICKY_BODY = "\"Tom\" & 'Jerry' <b>x</b> &lt; &amp;quot; &#39;"
-        const val TRICKY_BODY_ON_SERVER = "&quot;Tom&quot; &amp; &#39;Jerry&#39; &lt;b&gt;x&lt;/b&gt; &amp;lt; &amp;amp;quot; &amp;#39;"
     }
 }

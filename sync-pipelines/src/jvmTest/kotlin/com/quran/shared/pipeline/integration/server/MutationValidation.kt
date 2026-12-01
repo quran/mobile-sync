@@ -163,7 +163,7 @@ internal object ResourceSchemas {
         timestamps()
     }.build()
 
-    /** `noteInputBodyValidator`: plain text, trimmed and length-checked, then encoded once ([noteInputBody]). */
+    /** `noteInputBodyValidator` ([noteInputBody]). */
     private fun Out.noteBody(): String {
         val value = data["body"] ?: throw validationError("\"body\" is required")
         val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw validationError("\"body\" must be a string")

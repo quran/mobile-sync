@@ -38,7 +38,7 @@ class TextLengthLimitTest {
             addNote("a".repeat(10_001))
         }
         assertLimit(TextLengthField.NOTE_BODY, TextLengthBound.TOO_SHORT, limit = 6, length = 4) { addNote("  Good \n") }
-        // Measured before the server encodes it, so characters it escapes count once.
+        // The server checks the length before encoding.
         addNote("a".repeat(9_995) + "&<>\"'")
         assertLimit(TextLengthField.NOTE_BODY, TextLengthBound.TOO_LONG, limit = 10_000, length = 10_001) {
             addNote("a".repeat(9_996) + "&<>\"'")

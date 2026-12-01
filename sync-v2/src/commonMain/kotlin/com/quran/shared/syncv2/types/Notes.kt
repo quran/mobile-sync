@@ -96,9 +96,10 @@ class NotesRepository(private val database: SyncV2Database) {
  * by [outboxKey], `(clientCreatedAt, ranges)` exactly: both are immutable, and the body is left out so a note another
  * device edited since still matches. Equal new notes link by [linkKey] ([noteIdentity]), whatever their times: two
  * imports of one legacy note round its creation time differently. UPDATE sends only the body and `clientUpdatedAt`;
- * ranges never change. The body is sent escaped like the server's sanitize-html and unescaped on GET. `archivedAt`
- * (archived on QuranReflect) is a field like any other: an archived note stays a row, its edits still sync (the
- * server's UPDATE accepts them), and an unarchive brings it back. The client never sends it.
+ * ranges never change. The body is sent as plain text, which the server encodes once, and decoded once on GET
+ * ([unescapeNoteBody]). `archivedAt` (archived on QuranReflect) is a field like any other: an archived note stays a
+ * row, its edits still sync (the server's UPDATE accepts them), and an unarchive brings it back. The client never
+ * sends it.
  */
 class NotesType(private val database: SyncV2Database) : SyncType {
     private val queries get() = database.notesQueries
@@ -150,7 +151,6 @@ class NotesType(private val database: SyncV2Database) : SyncType {
         val id = entry.resourceId ?: return null
         if (entry.type == "DELETE") return RemoteItem.Deleted(id, entry.timestamp)
         // `{}`: the note vanished between the server's queries.
-        // Stored and returned lodash-escaped once; decoded once here, and sent back as plain text.
         val body = entry.data.string("body")?.unescapeNoteBody() ?: return null
         val ranges = (entry.data["ranges"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull?.let(NoteRange::parse) }
         if (ranges.isNullOrEmpty() || ranges.any { it == null }) {

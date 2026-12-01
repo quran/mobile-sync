@@ -58,10 +58,7 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
         }
     }
 
-    /**
-     * `noteInputBodyValidator`: plain text, Joi `trim().min(6).max(10000)`, then lodash `escape` (stored and returned
-     * encoded). No tags are stripped.
-     */
+    /** `noteInputBodyValidator`: Joi `trim().min(6).max(10000)` on the plain text, then lodash `escape`; no tag stripping. */
     private fun validBody(data: JsonObject): String {
         val body = (data.str("body") ?: throw invalid("\"body\" is required")).trimLikeServer()
         if (body.length !in 6..10_000) throw invalid("\"body\" length must be 6..10000")
