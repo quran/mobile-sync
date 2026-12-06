@@ -376,7 +376,8 @@ internal class SyncScheduler(
         val token = ++timerToken
         timer = scope.launch {
             delay(delay)
-            commands.send(Command.Fire(token, attempt))
+            // close() can close the channel just as the timer fires.
+            commands.trySend(Command.Fire(token, attempt))
         }
     }
 
