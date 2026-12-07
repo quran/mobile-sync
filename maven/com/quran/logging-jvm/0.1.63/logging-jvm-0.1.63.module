@@ -1,0 +1,123 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../logging/0.1.63/logging-0.1.63.module",
+    "group": "com.quran",
+    "module": "logging",
+    "version": "0.1.63",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "logging-jvm-0.1.63.jar",
+          "url": "logging-jvm-0.1.63.jar",
+          "size": 16606,
+          "sha512": "b3e2de10319309c7148d9f694cbb7df2fb229d486bc19cd794fbc9a9c0ade9ef77234e6e4ea1091a3e7bc684f32dc4e15c307ce3c61b4c4e7c8759cd78cb2ad3",
+          "sha256": "27733a4c07863739dbd3997d5b087246076cb74015ef7ad0a2018b2eee74fe58",
+          "sha1": "eec183ae8e0db12a64b96c5f6fc58472ddbcd9ba",
+          "md5": "d72b52e03d9981d26b9127a8c9380d52"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-logging",
+          "version": {
+            "requires": "3.6.2"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "logging-jvm-0.1.63.jar",
+          "url": "logging-jvm-0.1.63.jar",
+          "size": 16606,
+          "sha512": "b3e2de10319309c7148d9f694cbb7df2fb229d486bc19cd794fbc9a9c0ade9ef77234e6e4ea1091a3e7bc684f32dc4e15c307ce3c61b4c4e7c8759cd78cb2ad3",
+          "sha256": "27733a4c07863739dbd3997d5b087246076cb74015ef7ad0a2018b2eee74fe58",
+          "sha1": "eec183ae8e0db12a64b96c5f6fc58472ddbcd9ba",
+          "md5": "d72b52e03d9981d26b9127a8c9380d52"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "logging-jvm-0.1.63-sources.jar",
+          "url": "logging-jvm-0.1.63-sources.jar",
+          "size": 3858,
+          "sha512": "8f7de0d298199f8116be017db32b8821205903a08fc18ed8a4709f28c5e54b00153d9bedb5f8144e466d435212e55cbabf331729dee084bcf674ea17b46acc38",
+          "sha256": "a422052623f794658f075f0b36f31bc9748f1ee95378534ab47a0975044e8bb3",
+          "sha1": "08d787b87e22994e7a6a933cc65b96d71c37c6ef",
+          "md5": "e4e48dd15a194e05be3664a1934ccc77"
+        }
+      ]
+    }
+  ]
+}
