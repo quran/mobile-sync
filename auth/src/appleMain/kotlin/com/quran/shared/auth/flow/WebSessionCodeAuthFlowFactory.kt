@@ -15,11 +15,8 @@ import org.publicvalue.multiplatform.oidc.types.EndSessionRequest
 import org.publicvalue.multiplatform.oidc.wrapExceptions
 
 /**
- * The iOS sign-in and sign-out flows: the OIDC library's `IosCodeAuthFlowFactory`, with the browser step run by
- * [startWebAuthenticationSession], which keeps the `ASWebAuthenticationSession` alive and presents it on the app's
- * window. The library's flow does neither, and the session it drops crashes the app when the sheet is closed.
- *
- * Everything else is the library's: the same preferences file, callback scheme and cancellation exceptions.
+ * Replaces the OIDC library's `IosCodeAuthFlowFactory`, which neither retains its `ASWebAuthenticationSession` (the
+ * app crashes when the sheet closes) nor anchors it to the app's window. Same preferences file as the library.
  */
 internal class WebSessionCodeAuthFlowFactory : CodeAuthFlowFactory {
     private val preferences by lazy { runBlocking { PreferencesFactory().getOrCreate(PREFERENCES_FILENAME) } }
