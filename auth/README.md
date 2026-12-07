@@ -159,7 +159,7 @@ if (graph.authService.isAuthenticationConfigured) {
 #### **iOS (App Entry Point)**
 ```swift
 // Initialize the global factory provider
-AuthFlowFactoryProvider.shared.doInitialize(factory: IosCodeAuthFlowFactory())
+AuthFlowFactoryProvider.shared.doInitialize()
 ```
 
 ---

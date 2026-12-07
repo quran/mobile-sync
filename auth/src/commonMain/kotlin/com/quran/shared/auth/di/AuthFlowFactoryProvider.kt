@@ -8,7 +8,7 @@ import org.publicvalue.multiplatform.oidc.flows.CodeAuthFlowFactory
  * On Android, call `AuthFlowFactoryProvider.initialize(factory)` in your Activity's onCreate(),
  * passing an `AndroidCodeAuthFlowFactory` that has been registered with the activity.
  * 
- * On iOS, call `AuthFlowFactoryProvider.initialize(IosCodeAuthFlowFactory())` during app setup.
+ * On iOS, call `AuthFlowFactoryProvider.doInitialize()` during app setup.
  */
 object AuthFlowFactoryProvider {
     private var _factory: CodeAuthFlowFactory? = null
@@ -24,7 +24,7 @@ object AuthFlowFactoryProvider {
     /**
      * Initialize the factory. Should be called from platform-specific code:
      * - Android: Call in Activity.onCreate() with AndroidCodeAuthFlowFactory
-     * - iOS: Call during app initialization with IosCodeAuthFlowFactory
+     * - iOS: Call `doInitialize()` during app initialization
      */
     fun initialize(factory: CodeAuthFlowFactory) {
         _factory = factory
