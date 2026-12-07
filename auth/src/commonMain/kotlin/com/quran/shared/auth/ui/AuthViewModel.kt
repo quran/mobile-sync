@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
  * Prerequisites:
  * - The platform-specific authentication factory must be registered before calling [login].
  * - On Android: Requires initialization with `AndroidCodeAuthFlowFactory`.
- * - On iOS: Requires initialization with `IosCodeAuthFlowFactory`.
+ * - On iOS: Requires `AuthFlowFactoryProvider.doInitialize()`.
  *
  * @property authService The service handling the underlying OIDC logic and state management.
  */

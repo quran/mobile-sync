@@ -92,6 +92,10 @@ kotlin {
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }
+
+        appleMain.dependencies {
+            implementation(libs.oidc.preferences)
+        }
     }
 
     sourceSets.all {
