@@ -26,9 +26,9 @@ private class RetainedSession(
 
 /**
  * The last started session with its presentation context provider (which the session holds only weakly), kept until
- * the next session replaces it. It is not cleared in the completion handler: releasing the last reference to an
- * `ASWebAuthenticationSession` after its completion runs but before the sheet's dismissal animation ends over-releases
- * inside UIKit and crashes (FB12132525; the same fix as Auth0.swift#904). Main thread only.
+ * the next session that starts replaces it. It is not cleared in the completion handler: releasing the last reference
+ * to an `ASWebAuthenticationSession` after its completion runs but before the sheet's dismissal animation ends
+ * over-releases inside UIKit and crashes (FB12132525; the same fix as Auth0.swift#904). Main thread only.
  */
 private var currentSession: RetainedSession? = null
 
@@ -61,8 +61,10 @@ internal suspend fun startWebAuthenticationSession(
             val presentationContextProvider = KeyWindowPresentationContextProvider()
             session.presentationContextProvider = presentationContextProvider
             session.prefersEphemeralWebBrowserSession = false
-            currentSession = RetainedSession(session, presentationContextProvider)
-            if (!session.start() && continuation.isActive) {
+            if (session.start()) {
+                currentSession = RetainedSession(session, presentationContextProvider)
+            } else if (continuation.isActive) {
+                // Nothing was presented, so this session can go; the last one stays, as it may still be on screen.
                 continuation.resumeWithException(
                     OpenIdConnectException.AuthenticationFailure("ASWebAuthenticationSession did not start")
                 )
