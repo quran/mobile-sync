@@ -15,8 +15,8 @@ Use `README.md` as the source of truth for public architecture, setup, and usage
 Core modules:
 
 - `:auth`: OIDC login/logout, auth state, token handling, and the session's fetched profile (stored apart from the ID token's claims and published over them).
-- `:persistence`: the app database (`MobileSyncDatabase`: `QuranDatabase` for app metadata plus `:sync-v2`'s `SyncV2Database` on one driver, schema `MobileSyncSchema`) and the repositories for bookmarks, collections, notes, and reading sessions. Repositories write plain domain rows through one store per type (`NoteStore`, `CollectionStore`, `ReadingSessionStore`, `ReadingBookmarkStore`), which the importer uses too.
-- `:sync-v2`: the generic sync engine (fetch, three-way merge, push), its per-type mappings and their plain domain tables (plus `sync_item` and `sync_meta`). Not exported through `umbrella`. `SYNC_ENGINE.md` maps it.
+- `:persistence`: the app database (`MobileSyncDatabase`: `QuranDatabase` for app metadata plus `:syncengine`'s `SyncV2Database` on one driver, schema `MobileSyncSchema`) and the repositories for bookmarks, collections, notes, and reading sessions. Repositories write plain domain rows through one store per type (`NoteStore`, `CollectionStore`, `ReadingSessionStore`, `ReadingBookmarkStore`), which the importer uses too.
+- `:syncengine`: the generic sync engine (fetch, three-way merge, push), its per-type mappings and their plain domain tables (plus `sync_item` and `sync_meta`). Not exported through `umbrella`. `SYNC_ENGINE.md` maps it.
 - `:sync-pipelines`: DI graph, storage wiring, the sync client and scheduler (`pipeline/sync`), the profile fetch (`pipeline/profile`: `GET /v1/users/profile` on the sync host, through the sync client's HTTP client), and `QuranDataService` with its public sync types (`SyncStatus`, `SyncError`, `SyncRun` for `syncHistory`, `SyncNowResult` for `syncNow()`, `HeldSyncItem` for `heldItems`, `SynchronizationEnvironment`). `unsyncedItems` counts, from one read, the items the next push sends (`pending`) and the held items with those waiting on them (`held`).
 - `:umbrella`: iOS `Shared` XCFramework export.
 - `:demo:android`: Android Compose demo.
@@ -34,7 +34,7 @@ Core modules:
 ./gradlew allTests --stacktrace --continue
 
 # Focused tests
-./gradlew :sync-v2:allTests   # JVM, Android host (JDBC SQLite driver) and iOS simulator
+./gradlew :syncengine:allTests   # JVM, Android host (JDBC SQLite driver) and iOS simulator
 ./gradlew :persistence:jvmTest
 ./gradlew :persistence:testAndroidHostTest
 ./gradlew :persistence:allTests
@@ -58,13 +58,13 @@ Command notes:
 
 ## Architecture Rules
 
-- Keep `sync-v2`'s engine core independent from persistence, auth, platform storage, and app UI; its types own their plain tables.
+- Keep `syncengine`'s engine core independent from persistence, auth, platform storage, and app UI; its types own their plain tables.
 - Put integration code in `sync-pipelines`; this module bridges repositories, auth, storage, and the sync engine.
 - Treat `QuranDataService` as the app-facing API. It should be obtained through `SharedDependencyGraph` / `AppGraph`, not constructed directly.
-- App metadata tables live in `persistence`; synced domain tables live with their sync types in `sync-v2`. Every local write goes through a `persistence` store, so its rules (trimming, the note creation-time nudge, one highlight color per verse, the 20-session prune) hold for the app and the importer alike.
+- App metadata tables live in `persistence`; synced domain tables live with their sync types in `syncengine`. Every local write goes through a `persistence` store, so its rules (trimming, the note creation-time nudge, one highlight color per verse, the 20-session prune) hold for the app and the importer alike.
 - Keep public iOS exports coordinated through `umbrella`.
 
-Synced types (`sync-v2` `syncTypes`, in dependency order): collections, verses in collections (Favorites, highlights and user collections, sent as `COLLECTION_BOOKMARK`), reading sessions, notes, reading bookmarks. `BOOKMARK` entries are only read, to map bookmark ids to verses and to read the Favorites flag (`isInDefaultCollection`) of bookmarks whose `__default__` membership the server never logged.
+Synced types (`syncengine` `syncTypes`, in dependency order): collections, verses in collections (Favorites, highlights and user collections, sent as `COLLECTION_BOOKMARK`), reading sessions, notes, reading bookmarks. `BOOKMARK` entries are only read, to map bookmark ids to verses and to read the Favorites flag (`isInDefaultCollection`) of bookmarks whose `__default__` membership the server never logged.
 
 ## Sync Protocol Notes
 
@@ -85,12 +85,12 @@ Synced types (`sync-v2` `syncTypes`, in dependency order): collections, verses i
 - `syncNow()`: `SyncScheduler.triggerAndAwait` hands a `RunWaiter` to the next run's first attempt, which reports its end or retry; waiters of a run that never starts get `Unavailable`. With no run in flight, an immediate trigger replaces a scheduled non-immediate run, even a due one, and joins a scheduled immediate one
 - every run that ends is reported once to `SyncRunObserver.syncEnded` as a `SyncRun`: `SyncHistory` stores it (`sync_run`, newest 100) before `SyncStatusTracker` publishes `syncStatus`. Skipped runs (no session, a logout or reset) are not recorded, unless the session ended after the run sent a request (`CANCELLED`)
 
-## sync-v2
+## syncengine
 
 `SYNC_ENGINE.md` maps the engine: the working, base and remote states, the outbox, holds and uniqueness repair. The KDoc on each class is the reference.
 
-- **Adding a synced type.** Implement a `SyncType` in `sync-v2/.../types` over its own plain table (a `.sq` file in `sync-v2/src/commonMain/sqldelight`, no sync columns): its canonical state, natural key, parent, and mapping to and from the server's resource. Add it to `syncTypes` in dependency order (parents first). Model the resource in sync-v2's fake server (`sync-v2/src/jvmTest/.../fake`) and add a type unit test (`commonTest/.../types`) and acceptance tests (`jvmTest`).
-- **Keep the two fakes in step.** sync-v2's fake and the integration tests' `FakeSyncServer` (see Integration Tests) model the same backend. A backend rule added to one, such as a validation, a side effect, or how GET renders a resource, belongs in the other too.
+- **Adding a synced type.** Implement a `SyncType` in `syncengine/.../types` over its own plain table (a `.sq` file in `syncengine/src/commonMain/sqldelight`, no sync columns): its canonical state, natural key, parent, and mapping to and from the server's resource. Add it to `syncTypes` in dependency order (parents first). Model the resource in syncengine's fake server (`syncengine/src/jvmTest/.../fake`) and add a type unit test (`commonTest/.../types`) and acceptance tests (`jvmTest`).
+- **Keep the two fakes in step.** syncengine's fake and the integration tests' `FakeSyncServer` (see Integration Tests) model the same backend. A backend rule added to one, such as a validation, a side effect, or how GET renders a resource, belongs in the other too.
 
 ## Integration Tests
 
@@ -108,7 +108,7 @@ Synced types (`sync-v2` `syncTypes`, in dependency order): collections, verses i
 ## Development Notes
 
 - Use `kotlinx.coroutines.test` and virtual time for timing-sensitive tests.
-- When adding a synced type, follow "Adding a synced type" under sync-v2, then add its store and repository in `persistence`, the `QuranDataService` surface if needed, and its model in the integration `FakeSyncServer`.
+- When adding a synced type, follow "Adding a synced type" under syncengine, then add its store and repository in `persistence`, the `QuranDataService` surface if needed, and its model in the integration `FakeSyncServer`.
 - When changing auth or environment behavior, check `AuthConfig`, `AppEnvironment`, `SharedDependencyGraph`, storage factories, and Android manifest placeholders.
 - Android demo OAuth configuration comes from `local.properties` via `OAUTH_CLIENT_ID`.
 - Session lifecycle metadata lives in the `key_value_store` table of `user_data.db` (`@SyncMetadataSettings`), and sync state (token, account, outbox) in `sync_meta`; auth metadata stays in its own DataStore and tokens in the platform token store so database loss does not sign users out. Android backup exclusions are documented in `README.md`.

@@ -8,8 +8,8 @@ plugins {
     alias(libs.plugins.vanniktech.maven.publish)
 }
 
-// The generic, git-like sync engine. Only `sync-pipelines` uses it, so `umbrella` doesn't export it. It is still
-// published, because the published `persistence` and `mobile-sync` artifacts depend on it.
+// The published persistence and mobile-sync artifacts depend on this engine.
+// The iOS umbrella links it as an implementation dependency.
 kotlin {
     applyDefaultHierarchyTemplate()
 
@@ -80,7 +80,7 @@ sqldelight {
 mavenPublishing {
     publishToMavenCentral()
     signAllPublications()
-    coordinates(group.toString(), "sync-v2", version.toString())
+    coordinates(group.toString(), "syncengine", version.toString())
 
     pom {
         name = "Quran.com Sync Engine"
