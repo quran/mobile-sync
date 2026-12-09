@@ -1,6 +1,6 @@
 # Sync Engine
 
-`QuranDataService` syncs through `:sync-v2`, a generic, git-like engine. This page is a map; the KDoc on each class
+`QuranDataService` syncs through `:syncengine`, a generic, git-like engine. This page is a map; the KDoc on each class
 is the reference.
 
 ## Model
@@ -46,7 +46,7 @@ A logout or account switch bumps the wipe epoch (`Generation`), so a sync in fli
 
 ## Types
 
-Each synced type is a `SyncType` (`sync-v2/.../types`): its table, canonical state, natural key, and mapping to and
+Each synced type is a `SyncType` (`syncengine/.../types`): its table, canonical state, natural key, and mapping to and
 from the server's resources. To add one, see `AGENTS.md`.
 
 ## In sync-pipelines

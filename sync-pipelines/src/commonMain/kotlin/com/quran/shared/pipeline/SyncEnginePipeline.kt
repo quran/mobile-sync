@@ -13,7 +13,7 @@ import kotlin.native.HiddenFromObjC
 
 /**
  * The repositories [QuranDataService] reads and writes. They write the plain domain tables the sync engine
- * (`sync-v2`) syncs, so sync needs no bridge from them: [QuranDataServiceSynchronizationClientFactory] runs the
+ * (`syncengine`) syncs, so sync needs no bridge from them: [QuranDataServiceSynchronizationClientFactory] runs the
  * engine over the same database.
  */
 @Inject

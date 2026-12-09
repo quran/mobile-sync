@@ -49,7 +49,7 @@ kotlin {
             api(projects.persistence)
             api(projects.mutationsDefinitions)
             api(projects.auth)
-            implementation(projects.syncV2)
+            implementation(projects.syncengine)
             implementation(projects.logging)
             implementation(libs.ktor.client.core)
             // The profile response is read as a JSON tree.

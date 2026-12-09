@@ -20,7 +20,7 @@ This repository contains shared modules used by Android and iOS apps for:
 
 ## Architecture
 
-`auth` + `persistence` + `sync-v2` are composed in `sync-pipelines`, exposed through a managed DI graph (`AppGraph` / `SharedDependencyGraph`), and exported to iOS through `umbrella`. The repositories write plain domain tables (no sync columns); the sync engine diffs them against the last state both sides agreed on (`sync_item`) to find what to push.
+`sync-pipelines` combines `auth`, `persistence`, and `syncengine` behind the app-facing API (`AppGraph` / `SharedDependencyGraph`). On iOS, `umbrella` exports that API through `Shared.xcframework` and links the engine internally. The repositories write plain domain tables (no sync columns). The engine compares them with the last agreed state (`sync_item`) to find what to push.
 
 ```mermaid
 flowchart LR
@@ -30,15 +30,15 @@ flowchart LR
   F --> A[Auth Module]
   S --> A
   S --> P[Persistence Module]
-  S --> E[sync-v2 engine]
+  S --> E[sync engine]
   P --> E
   U[Umbrella XCFramework] --> UI
 ```
 
 ### Sync
 
-- **Engine (`:sync-v2`).** Each run fetches every change since the stored token, merges it three ways with the local changes (an edit beats a delete), and pushes what is left in batches of at most 100. An item the server keeps refusing is held, so the rest still syncs. [SYNC_ENGINE.md](SYNC_ENGINE.md) maps how.
-- **Persistence on plain tables.** The repositories write plain domain tables, owned by `:sync-v2`'s types, through one store per type, so the app and the importer follow the same rules. The tables carry no sync columns; the engine keeps its own state in `sync_item` and `sync_meta`.
+- **Engine (`:syncengine`).** Each run fetches every change since the stored token, merges it three ways with the local changes (an edit beats a delete), and pushes what is left in batches of at most 100. An item the server keeps refusing is held, so the rest still syncs. [SYNC_ENGINE.md](SYNC_ENGINE.md) maps how.
+- **Persistence on plain tables.** The repositories write plain domain tables, owned by `:syncengine`'s types, through one store per type, so the app and the importer follow the same rules. The tables carry no sync columns; the engine keeps its own state in `sync_item` and `sync_meta`.
 - **Wiring (`:sync-pipelines`).** `SyncClient` runs the engine for the signed-in account and reports each run; `SyncScheduler` decides when runs happen. Sync requests time out after 60 seconds without data, which catches a server that stops answering; a request as a whole has no cap, so a large first-sync page on a slow network can finish. Connecting gives up after 15 seconds on Android and the JVM, while on iOS (Ktor's Darwin engine ignores the connect timeout) the 60-second idle timeout covers connecting. Android now notices a stalled connection after 60 seconds instead of OkHttp's default 10; a timeout fails the attempt as a network error (`SyncErrorKind.NETWORK`), which is retried.
 - **When it syncs.** A run starts 30 seconds after app start (at once when the saved session is restored), 5 seconds after a local change, 2 seconds after a return to the foreground (`syncOnForeground()`; none within a minute of a sync that pulled the server's changes, unless one failed since), and at once for `triggerSync(immediately = true)` and a sign-in. A token refresh starts no run. After every run, success or not, the next one is due in 30 minutes, so sync never stops. Runs never overlap. A failed run is retried with exponential backoff: up to 4 retries after about 2, 6, 18 and 54 seconds (2 s, ×3), each moved at random by up to half of itself either way so devices that failed together don't retry together, and at most 60 seconds. A 403 that may be the token's scope pauses pushes for an hour, or until the access token is refreshed or a user signs in; automatic runs keep pulling, and `triggerSync(immediately = true)` pushes anyway.
 - **Auth.** The sync account is the ID token's `sub`. Signing in to a different account wipes the previous account's local data before anything is pushed. A 401 forces one token refresh and runs again; a refused refresh ends the session, while a network error, a timeout or a server error during a refresh keeps it, as does a refresh cancelled with its caller.
@@ -54,8 +54,8 @@ flowchart LR
 | Module | Purpose |
 |---|---|
 | `:auth` | OIDC login/logout, auth state, token handling |
-| `:persistence` | The app database (`MobileSyncDatabase`) and the repositories for bookmarks/collections/notes/reading sessions, over `:sync-v2`'s plain tables |
-| `:sync-v2` | The generic sync engine (fetch, three-way merge, push) and the plain domain tables of its types; see [SYNC_ENGINE.md](SYNC_ENGINE.md) |
+| `:persistence` | The app database (`MobileSyncDatabase`) and the repositories for bookmarks/collections/notes/reading sessions, over `:syncengine`'s plain tables |
+| `:syncengine` | The sync engine (`com.quran:syncengine`) and its plain domain tables. See [SYNC_ENGINE.md](SYNC_ENGINE.md). |
 | `:sync-pipelines` | DI graph, the sync client and scheduler, and the `QuranDataService` managed data API |
 | `:umbrella` | iOS XCFramework export (`Shared.xcframework`) |
 | `:demo:android` | Android sample app (Compose) |
