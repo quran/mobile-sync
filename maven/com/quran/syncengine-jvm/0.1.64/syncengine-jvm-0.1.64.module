@@ -1,0 +1,165 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../syncengine/0.1.64/syncengine-0.1.64.module",
+    "group": "com.quran",
+    "module": "syncengine",
+    "version": "0.1.64",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "syncengine-jvm-0.1.64.jar",
+          "url": "syncengine-jvm-0.1.64.jar",
+          "size": 487874,
+          "sha512": "05300d7a8a75d64ca69cf2f7bded52551adaf876f519196c028677dbfc4dd506952bbdce280105cd5c977b4340a05682cc10a8c3648e5833f0cc61a99e3b87d1",
+          "sha256": "e88cfa6732270111f34d998152578945b2a993bdd99b24efb6825a646d76bc5c",
+          "sha1": "a66177735224b83197337969e7733ea1708d997a",
+          "md5": "03f96ac3c749b8f2a3c4aa140bd6574e"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.64"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "syncengine-jvm-0.1.64.jar",
+          "url": "syncengine-jvm-0.1.64.jar",
+          "size": 487874,
+          "sha512": "05300d7a8a75d64ca69cf2f7bded52551adaf876f519196c028677dbfc4dd506952bbdce280105cd5c977b4340a05682cc10a8c3648e5833f0cc61a99e3b87d1",
+          "sha256": "e88cfa6732270111f34d998152578945b2a993bdd99b24efb6825a646d76bc5c",
+          "sha1": "a66177735224b83197337969e7733ea1708d997a",
+          "md5": "03f96ac3c749b8f2a3c4aa140bd6574e"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "syncengine-jvm-0.1.64-sources.jar",
+          "url": "syncengine-jvm-0.1.64-sources.jar",
+          "size": 78466,
+          "sha512": "d6494d014a8352306b49f514319a597bc0dc1e37efcb127f6e3cc5125bdcbcd6e2d99c19103a361b31b8953cd32364a33e357146c822e9d6a4a08db4d4476692",
+          "sha256": "3a1222c100f273ecd25746e8440bf0febb717cae02fcfda8b69e503087911276",
+          "sha1": "194d86e9725a9191806c43553f0e3e0ac126ee8a",
+          "md5": "26c97bb3644d49227a1248fb7741eb92"
+        }
+      ]
+    }
+  ]
+}

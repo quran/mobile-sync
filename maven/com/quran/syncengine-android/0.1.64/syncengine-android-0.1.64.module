@@ -1,0 +1,165 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../syncengine/0.1.64/syncengine-0.1.64.module",
+    "group": "com.quran",
+    "module": "syncengine",
+    "version": "0.1.64",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "syncengine.aar",
+          "url": "syncengine-android-0.1.64.aar",
+          "size": 461156,
+          "sha512": "e2baa6398a1eebe0fec5d988c42b3c1345c057cdea7c6edf24058212112cc8921318569a346ca1525da05971b20be0aff463e2197a7912d9f948c8b1e8929fb7",
+          "sha256": "5e78fb86be00dd3a6e53630d48150a2e05fbf4ee939c91db409ac46d4b8f8d2e",
+          "sha1": "7a652f8799630b968395ec6d4c938cf429b80437",
+          "md5": "1e26939737bd6a02132b9eea1e7e7bfc"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.64"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "syncengine.aar",
+          "url": "syncengine-android-0.1.64.aar",
+          "size": 461156,
+          "sha512": "e2baa6398a1eebe0fec5d988c42b3c1345c057cdea7c6edf24058212112cc8921318569a346ca1525da05971b20be0aff463e2197a7912d9f948c8b1e8929fb7",
+          "sha256": "5e78fb86be00dd3a6e53630d48150a2e05fbf4ee939c91db409ac46d4b8f8d2e",
+          "sha1": "7a652f8799630b968395ec6d4c938cf429b80437",
+          "md5": "1e26939737bd6a02132b9eea1e7e7bfc"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "syncengine-android-0.1.64-sources.jar",
+          "url": "syncengine-android-0.1.64-sources.jar",
+          "size": 78466,
+          "sha512": "d6494d014a8352306b49f514319a597bc0dc1e37efcb127f6e3cc5125bdcbcd6e2d99c19103a361b31b8953cd32364a33e357146c822e9d6a4a08db4d4476692",
+          "sha256": "3a1222c100f273ecd25746e8440bf0febb717cae02fcfda8b69e503087911276",
+          "sha1": "194d86e9725a9191806c43553f0e3e0ac126ee8a",
+          "md5": "26c97bb3644d49227a1248fb7741eb92"
+        }
+      ]
+    }
+  ]
+}
