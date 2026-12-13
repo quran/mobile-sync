@@ -24,11 +24,13 @@ import kotlin.native.HiddenFromObjC
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.io.IOException
 import org.publicvalue.multiplatform.oidc.OpenIdConnectClient
 import org.publicvalue.multiplatform.oidc.OpenIdConnectException
 import org.publicvalue.multiplatform.oidc.types.remote.AccessTokenResponse
@@ -716,17 +718,15 @@ private fun Throwable.cancellationCauseOrNull(): CancellationException? {
 }
 
 /**
- * A refresh that failed without the authorization server refusing the refresh token: no network, a timeout, or a
- * server error. Only a refusal (an OAuth error response such as `invalid_grant`) ends the session.
+ * Refresh failures that keep the session. Ktor's request, connect and socket timeouts are all [IOException]s.
+ * OIDC can also wrap a coroutine timeout while the caller is still active. Caller cancellation is handled first.
  */
 internal fun Exception.isTransientRefreshFailure(): Boolean = when (this) {
-    // The OIDC library wraps every non-HTTP failure in TechnicalFailure; only a network error or a timeout is transient.
-    is OpenIdConnectException.TechnicalFailure -> generateSequence(cause) { it.cause }.any { it.isNetworkOrTimeout() }
+    is OpenIdConnectException.TechnicalFailure -> generateSequence(cause) { it.cause }.any {
+        it is IOException || it is TimeoutCancellationException
+    }
     is OpenIdConnectException.UnsuccessfulTokenRequest ->
         statusCode.value >= 500 || statusCode.value == 408 || statusCode.value == 429
-    is kotlinx.io.IOException -> true
+    is IOException -> true
     else -> false
 }
-
-private fun Throwable.isNetworkOrTimeout(): Boolean =
-    this is kotlinx.io.IOException || this::class.simpleName.orEmpty().contains("Timeout")
