@@ -3,9 +3,17 @@ package com.quran.shared.auth.repository
 import com.quran.shared.auth.persistence.AuthStorage
 import com.russhwolf.settings.MapSettings
 import com.russhwolf.settings.coroutines.toSuspendSettings
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import org.publicvalue.multiplatform.oidc.OpenIdConnectException
@@ -14,10 +22,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** A forced refresh after a 401, and a refresh that fails for a transient reason. */
+/** Forced refresh after a 401 and which refresh failures keep the session. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OidcAuthRepositoryRefreshTest {
 
     @Test
@@ -45,14 +55,36 @@ class OidcAuthRepositoryRefreshTest {
     }
 
     @Test
-    fun `a refresh that times out keeps the session`() = runTest(UnconfinedTestDispatcher()) {
+    fun `Ktor timeouts are transient directly and under a cancelled request wrapped by OIDC`() {
+        val timeouts = listOf(
+            HttpRequestTimeoutException("https://example.com/token", 30_000),
+            ConnectTimeoutException("connect"),
+            SocketTimeoutException("read")
+        )
+        for (timeout in timeouts) {
+            assertTrue(timeout.isTransientRefreshFailure(), timeout.message)
+            val cancelled = CancellationException("request cancelled", timeout)
+            val failure = OpenIdConnectException.TechnicalFailure("request failed", cancelled)
+            assertTrue(failure.isTransientRefreshFailure(), timeout.message)
+        }
+    }
+
+    @Test
+    fun `a coroutine timeout wrapped by OIDC keeps the session`() = runTest(UnconfinedTestDispatcher()) {
         val storage = committedSession(expiresAt = 0)
-        val failure = OpenIdConnectException.TechnicalFailure("timeout", HttpRequestTimeoutException())
-        val repository = oidcRepository(storage, refreshingClient(failure))
+        val client = libraryOidcClient { withTimeout(0) { awaitCancellation() } }
+        val repository = oidcRepository(storage, client)
 
-        assertFailsWith<OpenIdConnectException.TechnicalFailure> { repository.refreshTokensIfNeeded() }
+        val failure = assertFailsWith<OpenIdConnectException.TechnicalFailure> { repository.refreshTokensIfNeeded() }
 
+        assertIs<TimeoutCancellationException>(failure.cause)
         assertEquals("old-access-token", repository.getAccessToken())
+    }
+
+    @Test
+    fun `ordinary cancellation is not a timeout`() {
+        val failure = OpenIdConnectException.TechnicalFailure("cancelled", CancellationException("cancelled"))
+        assertFalse(failure.isTransientRefreshFailure())
     }
 
     /** TechnicalFailure wraps any error, not only network ones: a bad response body is not transient. */
@@ -67,20 +99,32 @@ class OidcAuthRepositoryRefreshTest {
         assertNull(repository.getAccessToken())
     }
 
-    /** Named like Ktor's timeout exceptions, which aren't all IOExceptions on every platform. */
-    private class HttpRequestTimeoutException : Exception("timed out")
+    @Test
+    fun `a class name containing Timeout does not make a failure transient`() {
+        val failure = OpenIdConnectException.TechnicalFailure("invalid configuration", InvalidTimeoutConfiguration())
+        assertFalse(failure.isTransientRefreshFailure())
+    }
+
+    private class InvalidTimeoutConfiguration : Exception()
 
     @Test
-    fun `a refresh the server fails with a 5xx keeps the session`() = runTest(UnconfinedTestDispatcher()) {
-        val storage = committedSession(expiresAt = Long.MAX_VALUE)
-        val failure = OpenIdConnectException.UnsuccessfulTokenRequest(
-            "unavailable", HttpStatusCode.ServiceUnavailable, null, IllegalStateException("503")
+    fun `transient HTTP errors during refresh keep the session`() = runTest(UnconfinedTestDispatcher()) {
+        val statuses = listOf(
+            HttpStatusCode.RequestTimeout,
+            HttpStatusCode.TooManyRequests,
+            HttpStatusCode.ServiceUnavailable
         )
-        val repository = oidcRepository(storage, refreshingClient(failure))
+        for (status in statuses) {
+            val storage = committedSession(expiresAt = Long.MAX_VALUE)
+            val failure = OpenIdConnectException.UnsuccessfulTokenRequest(
+                "unavailable", status, null, IllegalStateException(status.description)
+            )
+            val repository = oidcRepository(storage, refreshingClient(failure))
 
-        assertFailsWith<OpenIdConnectException.UnsuccessfulTokenRequest> { repository.forceRefreshTokens() }
+            assertFailsWith<OpenIdConnectException.UnsuccessfulTokenRequest> { repository.forceRefreshTokens() }
 
-        assertEquals("old-access-token", repository.getAccessToken())
+            assertEquals("old-access-token", repository.getAccessToken(), status.description)
+        }
     }
 
     @Test
