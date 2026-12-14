@@ -38,7 +38,8 @@ internal class AyahBookmarkDates(memberships: List<Collection_ayah>, highlightCo
             sura = sura,
             ayah = ayah,
             bookmarkLastUpdated = Instant.fromEpochMilliseconds(lastUpdatedAt(sura, ayah)).toPlatform(),
-            bookmarkAddedDate = Instant.fromEpochMilliseconds(addedAt(sura, ayah)).toPlatform()
+            bookmarkAddedDate = Instant.fromEpochMilliseconds(addedAt(sura, ayah)).toPlatform(),
+            addedToCollectionDate = Instant.fromEpochMilliseconds(membership.created_at).toPlatform()
         )
     }
 }

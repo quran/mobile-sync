@@ -10,7 +10,8 @@ import com.quran.shared.persistence.util.PlatformDateTime
  * @param sura the sura number
  * @param ayah the ayah number
  * @param bookmarkLastUpdated the last time the bookmark itself changed
- * @param bookmarkAddedDate the time the bookmark itself was created locally
+ * @param bookmarkAddedDate when the verse was first bookmarked or highlighted in any collection, not this one
+ * @param addedToCollectionDate when the verse was added to this collection
  */
 data class CollectionAyahBookmark(
     val collectionId: String,
@@ -18,5 +19,6 @@ data class CollectionAyahBookmark(
     val sura: Int,
     val ayah: Int,
     val bookmarkLastUpdated: PlatformDateTime,
-    val bookmarkAddedDate: PlatformDateTime
+    val bookmarkAddedDate: PlatformDateTime,
+    val addedToCollectionDate: PlatformDateTime
 )

@@ -1796,7 +1796,8 @@ private fun bookmarkLink(
         sura = 2,
         ayah = 255,
         bookmarkLastUpdated = bookmarkLastUpdated,
-        bookmarkAddedDate = bookmarkAddedDate
+        bookmarkAddedDate = bookmarkAddedDate,
+        addedToCollectionDate = bookmarkAddedDate
     )
 
 private fun testTimestamp(): com.quran.shared.persistence.util.PlatformDateTime =

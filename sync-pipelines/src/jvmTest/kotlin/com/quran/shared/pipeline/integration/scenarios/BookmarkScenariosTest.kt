@@ -40,6 +40,8 @@ class BookmarkScenariosTest {
         assertSucceeded(phone.syncNow())
 
         assertEquals(T0 + 2_500 to T0 + 2_500, phone.bookmarkDates("Study", 2, 255), "the earliest membership, by clientUpdatedAt")
+        assertEquals(T0 + 3_000, phone.addedToCollectionDate("Study", 2, 255), "each membership keeps its own time")
+        assertEquals(T0 + 2_500, phone.addedToCollectionDate("Memorize", 2, 255))
 
         web.removeFromCollection(memorize, 2, 255)
         assertSucceeded(phone.syncNow())
@@ -64,11 +66,17 @@ class BookmarkScenariosTest {
 
     /** `bookmarkLastUpdated` to `bookmarkAddedDate` of a verse in a collection, in epoch milliseconds. */
     private suspend fun SyncDevice.bookmarkDates(collection: String, sura: Int, ayah: Int): Pair<Long, Long> {
-        val bookmark = data.collectionsWithBookmarks.first().single { it.collection.name == collection }
-            .bookmarks.single { it.sura == sura && it.ayah == ayah }
+        val bookmark = bookmarkIn(collection, sura, ayah)
         return bookmark.bookmarkLastUpdated.fromPlatform().toEpochMilliseconds() to
             bookmark.bookmarkAddedDate.fromPlatform().toEpochMilliseconds()
     }
+
+    private suspend fun SyncDevice.addedToCollectionDate(collection: String, sura: Int, ayah: Int): Long =
+        bookmarkIn(collection, sura, ayah).addedToCollectionDate.fromPlatform().toEpochMilliseconds()
+
+    private suspend fun SyncDevice.bookmarkIn(collection: String, sura: Int, ayah: Int) =
+        data.collectionsWithBookmarks.first().single { it.collection.name == collection }
+            .bookmarks.single { it.sura == sura && it.ayah == ayah }
 
     @Test
     fun `BMK-01 add a verse to Favorites`() = syncScenario {
