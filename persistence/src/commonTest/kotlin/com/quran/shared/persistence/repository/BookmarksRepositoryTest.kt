@@ -61,8 +61,7 @@ class BookmarksRepositoryTest {
         assertEquals("2:15", resultBookmark.id)
         assertEquals(100L, resultBookmark.addedDate.millis())
         assertEquals(200L, resultBookmark.lastUpdated.millis())
-        assertEquals(200L, membership.bookmarkLastUpdated.millis())
-        assertEquals(100L, membership.bookmarkAddedDate.millis())
+        assertEquals(200L, membership.addedDate.millis())
         assertEquals(AyahHighlightColor.GREEN, collectionBookmarksRepository.getHighlightsFlow().first().single().color)
     }
 

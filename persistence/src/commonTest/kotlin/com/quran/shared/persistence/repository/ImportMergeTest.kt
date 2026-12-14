@@ -181,7 +181,7 @@ class ImportMergeTest {
     }
 
     @Test
-    fun `first saved membership on a highlight-only verse dates the bookmark`() = runTest {
+    fun `imported memberships of a highlighted verse keep their own dates`() = runTest {
         repository.importData(PersistenceImportData(highlights = listOf(ImportAyahHighlight(2, 255, AyahHighlightColor.BLUE, at(100)))))
 
         repository.importData(
@@ -194,9 +194,10 @@ class ImportMergeTest {
             )
         )
 
-        val bookmark = collectionBookmarks.getBookmarksForCollection(collectionId("Review")).single()
-        assertEquals(100L, bookmark.bookmarkAddedDate.fromPlatform().toEpochMilliseconds())
-        assertEquals(250L, bookmark.bookmarkLastUpdated.fromPlatform().toEpochMilliseconds())
+        val study = collectionBookmarks.getBookmarksForCollection(collectionId("Study")).single()
+        val review = collectionBookmarks.getBookmarksForCollection(collectionId("Review")).single()
+        assertEquals(250L, study.addedDate.fromPlatform().toEpochMilliseconds())
+        assertEquals(300L, review.addedDate.fromPlatform().toEpochMilliseconds())
     }
 
     @Test
