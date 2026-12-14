@@ -25,12 +25,11 @@ import kotlin.test.assertTrue
 class BookmarkScenariosTest {
 
     /**
-     * A verse's bookmark dates come from its memberships, which arrive from the server with client times: a
-     * membership's time is its clientUpdatedAt, or its clientCreatedAt, or the server's timestamp. The bookmark was
-     * last updated when its earliest surviving saved membership was made, and added with its earliest membership.
+     * Memberships arrive from the server with client times: a membership is dated by its clientUpdatedAt, or its
+     * clientCreatedAt, or the server's timestamp. Each keeps its own date, whatever the verse's other memberships.
      */
     @Test
-    fun `bookmark dates of verses from the web follow their memberships`() = syncScenario {
+    fun `membership dates from the web follow their client times`() = syncScenario {
         val (phone) = signedIn("phone")
         val web = web(ALICE)
         val study = web.createCollection("Study")
@@ -39,18 +38,13 @@ class BookmarkScenariosTest {
         web.addToCollection(memorize, 2, 255, times = ClientTimes(T0 + 2_000, T0 + 2_500))
         assertSucceeded(phone.syncNow())
 
-        assertEquals(T0 + 2_500 to T0 + 2_500, phone.bookmarkDates("Study", 2, 255), "the earliest membership, by clientUpdatedAt")
-        assertEquals(T0 + 3_000, phone.addedToCollectionDate("Study", 2, 255), "each membership keeps its own time")
-        assertEquals(T0 + 2_500, phone.addedToCollectionDate("Memorize", 2, 255))
-
-        web.removeFromCollection(memorize, 2, 255)
-        assertSucceeded(phone.syncNow())
-        assertEquals(T0 + 3_000 to T0 + 3_000, phone.bookmarkDates("Study", 2, 255), "the earliest surviving membership")
+        assertEquals(T0 + 3_000, phone.addedDate("Study", 2, 255), "clientUpdatedAt")
+        assertEquals(T0 + 2_500, phone.addedDate("Memorize", 2, 255), "each membership keeps its own time")
 
         server.faults.omitMembershipTimes = setOf("clientUpdatedAt")
         web.addToCollection(study, 3, 18, times = ClientTimes(T0 + 4_000, T0 + 6_000))
         assertSucceeded(phone.syncNow())
-        assertEquals(T0 + 4_000 to T0 + 4_000, phone.bookmarkDates("Study", 3, 18), "no clientUpdatedAt: clientCreatedAt")
+        assertEquals(T0 + 4_000, phone.addedDate("Study", 3, 18), "no clientUpdatedAt: clientCreatedAt")
 
         server.faults.omitMembershipTimes = setOf("clientUpdatedAt", "clientCreatedAt")
         // Logged times never go back, so the frozen server time is ahead of everything logged so far.
@@ -59,24 +53,15 @@ class BookmarkScenariosTest {
         web.addToCollection(study, 3, 19, times = ClientTimes(T0 + 5_000, T0 + 5_000))
         assertSucceeded(phone.syncNow())
         // The write logs the bookmark and the membership a millisecond apart (logged times are monotonic).
-        val (lastUpdated, added) = phone.bookmarkDates("Study", 3, 19)
-        assertEquals(lastUpdated, added)
-        assertTrue(lastUpdated in serverTime..serverTime + 5, "no client times: the server's timestamp, $lastUpdated vs $serverTime")
+        val added = phone.addedDate("Study", 3, 19)
+        assertTrue(added in serverTime..serverTime + 5, "no client times: the server's timestamp, $added vs $serverTime")
     }
 
-    /** `bookmarkLastUpdated` to `bookmarkAddedDate` of a verse in a collection, in epoch milliseconds. */
-    private suspend fun SyncDevice.bookmarkDates(collection: String, sura: Int, ayah: Int): Pair<Long, Long> {
-        val bookmark = bookmarkIn(collection, sura, ayah)
-        return bookmark.bookmarkLastUpdated.fromPlatform().toEpochMilliseconds() to
-            bookmark.bookmarkAddedDate.fromPlatform().toEpochMilliseconds()
-    }
-
-    private suspend fun SyncDevice.addedToCollectionDate(collection: String, sura: Int, ayah: Int): Long =
-        bookmarkIn(collection, sura, ayah).addedToCollectionDate.fromPlatform().toEpochMilliseconds()
-
-    private suspend fun SyncDevice.bookmarkIn(collection: String, sura: Int, ayah: Int) =
+    /** When the verse joined the collection, in epoch milliseconds. */
+    private suspend fun SyncDevice.addedDate(collection: String, sura: Int, ayah: Int): Long =
         data.collectionsWithBookmarks.first().single { it.collection.name == collection }
             .bookmarks.single { it.sura == sura && it.ayah == ayah }
+            .addedDate.fromPlatform().toEpochMilliseconds()
 
     @Test
     fun `BMK-01 add a verse to Favorites`() = syncScenario {
@@ -483,7 +468,7 @@ class BookmarkScenariosTest {
         web.addToFavorites(4, 1)
         web.removeFromFavorites(4, 1)
         syncUntilQuiescent(phone, tablet)
-        val dates = phone.bookmarkDates("Favorites", 2, 255)
+        val added = phone.addedDate("Favorites", 2, 255)
 
         // Slot 1 moves onto the favorite, then off it onto 4:1, which left Favorites earlier.
         val runs = listOf(2 to 255, 4 to 1).flatMap { (sura, ayah) -> web.setAyahReadingBookmark(1, sura, ayah); syncAll(phone, tablet) }
@@ -496,7 +481,7 @@ class BookmarkScenariosTest {
             assertEquals(listOf("2:255"), it.favoriteVerses(), "${it.name} Favorites")
             assertEquals(listOf("4:1"), it.versesIn("Study"), "${it.name} Study")
         }
-        assertEquals(dates, phone.bookmarkDates("Favorites", 2, 255))
+        assertEquals(added, phone.addedDate("Favorites", 2, 255))
         assertConverged(ALICE, phone, tablet)
     }
 

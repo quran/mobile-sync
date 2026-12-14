@@ -1787,17 +1787,14 @@ private class ServiceReadingSessionsRepository : ReadingSessionsRepository {
 private fun bookmarkLink(
     collectionId: String,
     bookmarkId: String = "bookmark",
-    bookmarkLastUpdated: PlatformDateTime = testTimestamp(),
-    bookmarkAddedDate: PlatformDateTime = bookmarkLastUpdated
+    addedDate: PlatformDateTime = testTimestamp()
 ): CollectionAyahBookmark =
     CollectionAyahBookmark(
         collectionId = collectionId,
         bookmarkId = bookmarkId,
         sura = 2,
         ayah = 255,
-        bookmarkLastUpdated = bookmarkLastUpdated,
-        bookmarkAddedDate = bookmarkAddedDate,
-        addedToCollectionDate = bookmarkAddedDate
+        addedDate = addedDate
     )
 
 private fun testTimestamp(): com.quran.shared.persistence.util.PlatformDateTime =

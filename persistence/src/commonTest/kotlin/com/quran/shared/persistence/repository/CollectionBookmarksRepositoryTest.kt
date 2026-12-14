@@ -57,59 +57,39 @@ class CollectionBookmarksRepositoryTest {
     }
 
     @Test
-    fun `adding a verse to a collection dates its membership and bookmark`() = runTest {
+    fun `adding a verse to a collection dates its membership`() = runTest {
         val collectionId = createCollection("Study")
 
         val membership = collectionBookmarksRepository.addAyahBookmarkToCollection(collectionId, 2, 255, at(100))
 
         assertEquals(collectionId, membership.collectionId)
-        assertEquals(100L, membership.bookmarkAddedDate.millis())
-        assertEquals(100L, membership.bookmarkLastUpdated.millis())
+        assertEquals(100L, membership.addedDate.millis())
         assertEquals(100L, memberships(2, 255).single().created_at)
     }
 
     @Test
-    fun `adding first saved collection updates an existing highlight bookmark timestamp`() = runTest {
-        val collectionId = createCollection("Direct First Saved Membership")
-        collectionBookmarksRepository.setHighlight(2, 17, AyahHighlightColor.PURPLE, at(100))
-
-        val membership = collectionBookmarksRepository.addAyahBookmarkToCollection(collectionId, 2, 17, at(200))
-
-        assertEquals(200L, membership.bookmarkLastUpdated.millis())
-        assertEquals(100L, membership.bookmarkAddedDate.millis())
-        assertEquals(AyahHighlightColor.PURPLE, collectionBookmarksRepository.getHighlightsFlow().first().single().color)
-    }
-
-    @Test
-    fun `adding later saved collections preserves the bookmark timestamp`() = runTest {
-        val firstCollectionId = createCollection("Direct Existing First")
-        val secondCollectionId = createCollection("Direct Existing Second")
-        collectionBookmarksRepository.addAyahBookmarkToCollection(firstCollectionId, 2, 20, at(100))
-
-        collectionBookmarksRepository.addAyahBookmarkToCollection(secondCollectionId, 2, 20, at(200))
-        collectionBookmarksRepository.addAyahBookmarkToCollection(firstCollectionId, 2, 20, at(300))
-
-        val inSecond = collectionBookmarksRepository.getBookmarksForCollection(secondCollectionId).single()
-        assertEquals(100L, inSecond.bookmarkAddedDate.millis())
-        assertEquals(100L, inSecond.bookmarkLastUpdated.millis())
-        assertEquals(listOf(100L, 200L), memberships(2, 20).map { it.created_at })
-    }
-
-    @Test
-    fun `a membership is dated when the verse joined that collection rather than when it was first saved`() = runTest {
+    fun `each membership is dated when the verse joined that collection`() = runTest {
         val favorites = createCollection("Favorites Elsewhere")
         val duas = createCollection("Duas")
         collectionBookmarksRepository.setHighlight(2, 255, AyahHighlightColor.YELLOW, at(100))
         collectionBookmarksRepository.addAyahBookmarkToCollection(favorites, 2, 255, at(200))
 
         val added = collectionBookmarksRepository.addAyahBookmarkToCollection(duas, 2, 255, at(300))
-        val listed = collectionBookmarksRepository.getBookmarksForCollection(duas).single()
-        val inFavorites = collectionBookmarksRepository.getBookmarksForCollection(favorites).single()
 
-        assertEquals(300L, added.addedToCollectionDate.millis())
-        assertEquals(300L, listed.addedToCollectionDate.millis())
-        assertEquals(100L, listed.bookmarkAddedDate.millis())
-        assertEquals(200L, inFavorites.addedToCollectionDate.millis())
+        assertEquals(300L, added.addedDate.millis())
+        assertEquals(300L, collectionBookmarksRepository.getBookmarksForCollection(duas).single().addedDate.millis())
+        assertEquals(200L, collectionBookmarksRepository.getBookmarksForCollection(favorites).single().addedDate.millis())
+    }
+
+    @Test
+    fun `adding a verse again keeps the date it first joined the collection`() = runTest {
+        val collectionId = createCollection("Study")
+        collectionBookmarksRepository.addAyahBookmarkToCollection(collectionId, 2, 20, at(100))
+
+        val again = collectionBookmarksRepository.addAyahBookmarkToCollection(collectionId, 2, 20, at(300))
+
+        assertEquals(100L, again.addedDate.millis())
+        assertEquals(100L, collectionBookmarksRepository.getBookmarksForCollection(collectionId).single().addedDate.millis())
     }
 
     @Test

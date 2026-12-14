@@ -5,11 +5,10 @@ import com.quran.shared.di.AppScope
 import com.quran.shared.persistence.model.AyahHighlight
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.CollectionAyahBookmark
-import com.quran.shared.persistence.model.highlightColorForCollectionName
 import com.quran.shared.persistence.repository.collection.CollectionStore
 import com.quran.shared.persistence.repository.collection.isHighlight
-import com.quran.shared.persistence.repository.collectionbookmark.AyahBookmarkDates
 import com.quran.shared.persistence.repository.collectionbookmark.parseAyahBookmarkId
+import com.quran.shared.persistence.repository.collectionbookmark.toCollectionAyahBookmark
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.quran.shared.persistence.util.currentPlatformDateTime
 import com.quran.shared.persistence.util.toEpochMillisecondsFromPlatform
@@ -92,10 +91,9 @@ class CollectionBookmarksRepositoryImpl(
     /** The collection's verses, most recently added first. */
     private fun bookmarksIn(collectionId: String): List<CollectionAyahBookmark> {
         val localId = collectionId.toLongOrNull() ?: return emptyList()
-        val dates = dates()
         return store.versesIn(localId)
             .sortedWith(compareByDescending<com.quran.shared.syncv2.db.Collection_ayah> { it.created_at }.thenBy { it.sura }.thenBy { it.ayah })
-            .map(dates::collectionAyahBookmark)
+            .map { it.toCollectionAyahBookmark() }
     }
 
     override suspend fun addAyahBookmarkToCollection(collectionId: String, sura: Int, ayah: Int): CollectionAyahBookmark =
@@ -115,7 +113,7 @@ class CollectionBookmarksRepositoryImpl(
                 }
                 require(!collection.isHighlight) { "Highlight collections must be changed through setHighlight." }
                 store.addVerse(collection.local_id, sura, ayah, at)
-                dates().collectionAyahBookmark(requireNotNull(store.membership(collection.local_id, sura, ayah)))
+                requireNotNull(store.membership(collection.local_id, sura, ayah)).toCollectionAyahBookmark()
             }
         }
     }
@@ -136,9 +134,4 @@ class CollectionBookmarksRepositoryImpl(
                 store.removeAllVerses(collection.local_id)
             }
         }
-
-    private fun dates() = AyahBookmarkDates(
-        store.allVerses(),
-        store.all().filter { highlightColorForCollectionName(it.name) != null }.map { it.local_id }.toSet()
-    )
 }
