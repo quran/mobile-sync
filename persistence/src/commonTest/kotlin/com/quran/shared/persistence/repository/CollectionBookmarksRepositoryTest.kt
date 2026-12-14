@@ -96,6 +96,23 @@ class CollectionBookmarksRepositoryTest {
     }
 
     @Test
+    fun `a membership is dated when the verse joined that collection rather than when it was first saved`() = runTest {
+        val favorites = createCollection("Favorites Elsewhere")
+        val duas = createCollection("Duas")
+        collectionBookmarksRepository.setHighlight(2, 255, AyahHighlightColor.YELLOW, at(100))
+        collectionBookmarksRepository.addAyahBookmarkToCollection(favorites, 2, 255, at(200))
+
+        val added = collectionBookmarksRepository.addAyahBookmarkToCollection(duas, 2, 255, at(300))
+        val listed = collectionBookmarksRepository.getBookmarksForCollection(duas).single()
+        val inFavorites = collectionBookmarksRepository.getBookmarksForCollection(favorites).single()
+
+        assertEquals(300L, added.addedToCollectionDate.millis())
+        assertEquals(300L, listed.addedToCollectionDate.millis())
+        assertEquals(100L, listed.bookmarkAddedDate.millis())
+        assertEquals(200L, inFavorites.addedToCollectionDate.millis())
+    }
+
+    @Test
     fun `addAyahBookmarkToCollection rejects a highlight collection`() = runTest {
         collectionBookmarksRepository.setHighlight(2, 255, AyahHighlightColor.BLUE, at(100))
         val blue = collectionsRepository.getAllCollections().single { it.isSystemHighlight }
