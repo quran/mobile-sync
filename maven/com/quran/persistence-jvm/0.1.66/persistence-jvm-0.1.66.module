@@ -1,0 +1,200 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../persistence/0.1.66/persistence-0.1.66.module",
+    "group": "com.quran",
+    "module": "persistence",
+    "version": "0.1.66",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.4"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.66"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "persistence-jvm-0.1.66.jar",
+          "url": "persistence-jvm-0.1.66.jar",
+          "size": 485699,
+          "sha512": "5639c862c690cc2f50d9ccb17367ab04f6c45e7c7bfc18cdeaea1bf41dec423b3f345d9d134dd9bce0af865d62a5115f2c2d2703eab1052dadfdba06bcda99c4",
+          "sha256": "b9e2f772984bb4c291e2d5725ba2f6cf0248b91d09c1a572c01e31179f32fddb",
+          "sha1": "45f28f7acb3028a0df5e3bcb8ada784358fc8c81",
+          "md5": "d41134c0ab7e9612676f8d12b7383b95"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.66"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "sqlite-driver",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "dev.zacsweers.metro",
+          "module": "runtime",
+          "version": {
+            "requires": "1.6.1"
+          }
+        },
+        {
+          "group": "com.rickclephas.kmp",
+          "module": "kmp-nativecoroutines-core",
+          "version": {
+            "requires": "1.0.8"
+          }
+        },
+        {
+          "group": "com.rickclephas.kmp",
+          "module": "kmp-nativecoroutines-annotations",
+          "version": {
+            "requires": "1.0.8"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "coroutines-extensions",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.8.0-0.6.x-compat"
+          }
+        },
+        {
+          "group": "org.kotlincrypto.hash",
+          "module": "sha2",
+          "version": {
+            "requires": "0.8.0"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "syncengine",
+          "version": {
+            "requires": "0.1.66"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "persistence-jvm-0.1.66.jar",
+          "url": "persistence-jvm-0.1.66.jar",
+          "size": 485699,
+          "sha512": "5639c862c690cc2f50d9ccb17367ab04f6c45e7c7bfc18cdeaea1bf41dec423b3f345d9d134dd9bce0af865d62a5115f2c2d2703eab1052dadfdba06bcda99c4",
+          "sha256": "b9e2f772984bb4c291e2d5725ba2f6cf0248b91d09c1a572c01e31179f32fddb",
+          "sha1": "45f28f7acb3028a0df5e3bcb8ada784358fc8c81",
+          "md5": "d41134c0ab7e9612676f8d12b7383b95"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "persistence-jvm-0.1.66-sources.jar",
+          "url": "persistence-jvm-0.1.66-sources.jar",
+          "size": 73063,
+          "sha512": "1fff4b2379ea41ec849ca35a501ff0db0c3474d5243467e3e0991d7a21e403866e2f184d492f1853b1608c7d4fc6c59d3035e13d5b6c9ea04cdf413b5c6194c1",
+          "sha256": "3519bd6761b30b3a6a2dd22554e433968b7cb883f3ac3d0b127a1c5e64c71122",
+          "sha1": "05e66069cddd5543f9c7a9487764aede7a01c8ac",
+          "md5": "de808a5cb7e2f10898a4d08841746492"
+        }
+      ]
+    }
+  ]
+}
