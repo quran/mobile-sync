@@ -51,10 +51,7 @@ class BookmarksRepositoryImpl(
                 }.toSet()
                 val highlights = store.highlightCollections().values.map { it.local_id }.toSet()
                 val current = store.membershipsOf(sura, ayah).map { it.collection_local_id }.filter { it !in highlights }.toSet()
-                // A verse moved between saved collections keeps its bookmark date: new memberships take the earliest
-                // current one's, so only the first save dates the bookmark.
-                val savedAt = store.membershipsOf(sura, ayah).filter { it.collection_local_id in current }.minOfOrNull { it.created_at } ?: at
-                (desired - current).forEach { store.addVerse(it, sura, ayah, savedAt) }
+                (desired - current).forEach { store.addVerse(it, sura, ayah, at) }
                 (current - desired).forEach { store.removeVerse(it, sura, ayah) }
                 val bookmark = if (desired.isEmpty()) null else AyahBookmarkDates(store.allVerses(), highlights).ayahBookmark(sura, ayah)
                 BookmarkCollectionsReplacementResult(bookmark, changed = desired != current)
