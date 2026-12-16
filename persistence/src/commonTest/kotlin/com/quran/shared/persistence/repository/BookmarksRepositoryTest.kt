@@ -66,18 +66,39 @@ class BookmarksRepositoryTest {
     }
 
     @Test
-    fun `later saved collection replacements do not rewrite the bookmark timestamp`() = runTest {
+    fun `a collection added to a saved verse is dated by when it was added`() = runTest {
         val firstCollectionId = createCollection("First Saved Collection")
         val secondCollectionId = createCollection("Second Saved Collection")
+        val both = listOf(firstCollectionId, secondCollectionId)
         collectionBookmarksRepository.addAyahBookmarkToCollection(firstCollectionId, 2, 16, at(100))
 
-        val changed = bookmarksRepository.replaceAyahBookmarkCollections(2, 16, listOf(secondCollectionId), at(200))
-        val unchanged = bookmarksRepository.replaceAyahBookmarkCollections(2, 16, listOf(secondCollectionId), at(300))
+        val changed = bookmarksRepository.replaceAyahBookmarkCollections(2, 16, both, at(200))
+        val unchanged = bookmarksRepository.replaceAyahBookmarkCollections(2, 16, both, at(300))
 
         assertTrue(changed.changed)
         assertFalse(unchanged.changed)
+        assertEquals(
+            mapOf(firstCollectionId.toLong() to 100L, secondCollectionId.toLong() to 200L),
+            memberships(2, 16).associate { it.collection_local_id to it.created_at }
+        )
         assertEquals(100L, assertNotNull(changed.bookmark).lastUpdated.millis())
         assertEquals(100L, assertNotNull(unchanged.bookmark).lastUpdated.millis())
+    }
+
+    @Test
+    fun `a verse moved to another collection is dated by the move`() = runTest {
+        val firstCollectionId = createCollection("Moved From")
+        val secondCollectionId = createCollection("Moved To")
+        collectionBookmarksRepository.addAyahBookmarkToCollection(firstCollectionId, 2, 17, at(100))
+
+        val result = bookmarksRepository.replaceAyahBookmarkCollections(2, 17, listOf(secondCollectionId), at(200))
+
+        assertTrue(result.changed)
+        assertEquals(
+            listOf(secondCollectionId.toLong() to 200L),
+            memberships(2, 17).map { it.collection_local_id to it.created_at }
+        )
+        assertEquals(200L, assertNotNull(result.bookmark).lastUpdated.millis())
     }
 
     @Test
