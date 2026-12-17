@@ -1,6 +1,5 @@
 package com.quran.shared.pipeline
 
-import co.touchlab.kermit.Logger
 import com.quran.shared.auth.model.AuthState
 import com.quran.shared.auth.repository.LogoutTokenCaptureException
 import com.quran.shared.auth.repository.LogoutTokenMaterial
@@ -9,6 +8,7 @@ import com.quran.shared.auth.repository.RemoteLogoutMode
 import com.quran.shared.auth.repository.RemoteLogoutOperation
 import com.quran.shared.auth.service.AuthService
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.ReadOnlyCollectionException
 import com.quran.shared.persistence.ReservedCollectionNameException
@@ -127,6 +127,7 @@ class QuranDataService internal constructor(
     private val syncClientFactory: QuranDataServiceSynchronizationClientFactory,
     syncDatabase: SyncV2Database
 ) {
+    private val logger = mobileSyncLogger("QuranDataService")
     private val serviceJob: Job = SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.Main + serviceJob)
     private val syncStatusTracker = SyncStatusTracker()
@@ -324,7 +325,7 @@ class QuranDataService internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Logger.e(e) { "Failed to recover persisted session reset" }
+                logger.e { "Failed to recover persisted session reset (${e::class.simpleName})" }
             }
         }
     }
@@ -372,7 +373,7 @@ class QuranDataService internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Logger.e(e) { "Logout failed" }
+            logger.e { "Logout failed (${e::class.simpleName})" }
             throw e
         }
     }
@@ -388,7 +389,7 @@ class QuranDataService internal constructor(
      */
     fun triggerSync(immediately: Boolean = false) {
         if (!sessionLifecycleCoordinator.canStartSync()) {
-            Logger.d { "Sync trigger skipped because session is resetting" }
+            logger.d { "Sync trigger skipped because session is resetting" }
             return
         }
         if (immediately) {
@@ -413,14 +414,14 @@ class QuranDataService internal constructor(
         } catch (e: CancellationException) {
             // Only a cancelled launch recovery (the service was cleared) becomes Unavailable.
             currentCoroutineContext().ensureActive()
-            Logger.d { "Sync now skipped because the service was cleared" }
+            logger.d { "Sync now skipped because the service was cleared" }
             return SyncNowResult.Unavailable
         } catch (e: Exception) {
-            Logger.e(e) { "Sync now failed because launch recovery failed" }
+            logger.e { "Sync now failed because launch recovery failed (${e::class.simpleName})" }
             throw e
         }
         if (!sessionLifecycleCoordinator.canStartSync()) {
-            Logger.d { "Sync now skipped because session is resetting" }
+            logger.d { "Sync now skipped because session is resetting" }
             return SyncNowResult.Unavailable
         }
         return syncClient.syncNow()
@@ -440,7 +441,7 @@ class QuranDataService internal constructor(
      */
     fun syncOnForeground() {
         if (!sessionLifecycleCoordinator.canStartSync()) {
-            Logger.d { "Foreground sync skipped because session is resetting" }
+            logger.d { "Foreground sync skipped because session is resetting" }
             return
         }
         syncClient.appForegrounded()
@@ -520,7 +521,8 @@ class QuranDataService internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e.isRejection()) Logger.i { "$errorMessage: ${e::class.simpleName}" } else Logger.e(e) { errorMessage }
+            val message = "$errorMessage: ${e::class.simpleName}"
+            if (e.isRejection()) logger.i { message } else logger.e { message }
             throw e
         }
     }

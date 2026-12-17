@@ -1,5 +1,7 @@
 package com.quran.shared.pipeline.integration.scenarios
 
+import com.quran.shared.logging.MobileSyncLogSeverity
+import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.persistence.TextLengthBound
 import com.quran.shared.persistence.TextLengthField
 import com.quran.shared.persistence.TextLengthLimitException
@@ -159,5 +161,58 @@ class ObservabilityScenariosTest {
         assertEquals(SyncRunResult.SUCCEEDED to 1, run.result to run.pushed)
         assertEquals(run, phone.data.syncHistory.first().first())
         assertEquals(listOf("Synced by a sync now"), server.state(ALICE).notes.map { it.body })
+    }
+
+    @Test
+    fun `OBS-06 debug logs hide credentials profile content and server errors across a real sync`() = syncScenario {
+        val lines = CopyOnWriteArrayList<String>()
+        MobileSyncLogging.configure(
+            sink = { severity, tag, message -> lines += "$severity $tag $message" },
+            minSeverity = MobileSyncLogSeverity.DEBUG
+        )
+        try {
+            val account = "private-account"
+            val phone = device("phone")
+            web(account).editProfile("private-first", "private-last", "https://example.com/private-photo")
+            web(account).createNote("private-remote-note", "3:107-3:108")
+            assertSucceeded(phone.login(account))
+            phone.auth.storesProfiles = true
+            phone.data.refreshProfile()
+            val token = checkNotNull(phone.auth.accessToken())
+
+            val collection = phone.data.addCollection("private-collection")
+            phone.data.updateCollection(collection.id, "private-renamed")
+            phone.data.replaceAyahBookmarkCollections(23, 112, listOf(collection.id))
+            phone.data.addReadingSession(18, 103)
+            phone.data.addNote("private-local-note", 2, 255, 2, 255)
+            assertSucceeded(phone.syncNow())
+
+            server.faults.rejectMutation(times = 1, code = "private-rejection", message = "private-reason") {
+                it.resource == "NOTE"
+            }
+            phone.data.addNote("private-rejected-note", 2, 110, 2, 110)
+            assertSucceeded(phone.syncNow())
+            assertTrue(lines.any { "holding CREATE (HTTP 422)" in it })
+
+            // Fail both sides of the protocol. Neither a server message nor an arbitrary code is log data.
+            server.faults.failRequests(times = ServerFaults.ALWAYS, status = 503, code = "private-code", message = "private-post")
+            phone.data.addNote("private-pending-note", 2, 111, 2, 111)
+            assertIs<SyncStatus.Failed>(phone.syncNow().status)
+            server.faults.failRequests(times = ServerFaults.ALWAYS, status = 503, message = "private-get") { !it.isPost }
+            assertIs<SyncStatus.Failed>(phone.syncNow().status)
+
+            assertTrue(lines.any { "DEBUG SyncV2Reconciler" in it })
+            assertTrue(lines.any { "GET /v1/users/profile" in it })
+            assertTrue(lines.any { "503 POST /v1/sync" in it })
+            assertTrue(lines.any { "503 GET /v1/sync" in it })
+            val privateValues = listOf(
+                "private-", token, "integration-test-client", "Authorization", "x-auth-token",
+                "23:112", "18:103", "2:255", "2:110", "2:111", "3:107", "mutationsSince", "lastMutationAt"
+            )
+            val leaks = lines.filter { line -> privateValues.any { it in line } }
+            assertEquals(emptyList(), leaks)
+        } finally {
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
+        }
     }
 }

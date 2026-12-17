@@ -1,7 +1,7 @@
 package com.quran.shared.pipeline.sync
 
-import co.touchlab.kermit.Logger
 import com.quran.shared.logging.installHttpLogging
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.quran.shared.persistence.util.toPlatform
 import com.quran.shared.pipeline.SyncError
@@ -70,7 +70,7 @@ internal class SyncClient(
     /** Keeps the user's profile current; closed with this client. Null fetches no profile. */
     private val profiles: ProfileRefresher? = null
 ) : SynchronizationClient, AutoCloseable {
-    private val logger = Logger.withTag("SyncClient")
+    private val logger = mobileSyncLogger("SyncClient")
     private val scheduler = SyncScheduler(timings, dispatcher, now, ::runAttempt, random)
 
     @Volatile
@@ -180,7 +180,7 @@ internal class SyncClient(
         if (gate.canStartSync()) waiters.reportEnded(end(SyncRunResult.CANCELLED)) else run = null
         throw cancellation
     } catch (error: Exception) {
-        logger.e(error) { "A sync attempt failed unexpectedly" }
+        logger.e { "A sync attempt failed unexpectedly (${error::class.simpleName})" }
         if (gate.canStartSync()) {
             val failure = SyncResult.Failed(error.toString(), retryable = false, cause = error)
             waiters.reportEnded(end(SyncRunResult.FAILED, failure.toSyncError()))
@@ -275,8 +275,9 @@ internal class SyncClient(
         val outcome = AttemptOutcome.Failed(result.retryable, result.retryAfterMillis)
         val delay = retryDelay(outcome)
         if (delay == null) {
-            logger.w { "Sync failed: ${result.reason}" }
-            waiters.reportEnded(end(SyncRunResult.FAILED, result.toSyncError()))
+            val error = result.toSyncError()
+            logger.w { "Sync failed: ${error.kind}" }
+            waiters.reportEnded(end(SyncRunResult.FAILED, error))
         } else {
             val failedAt = now()
             val retrying = SyncNowResult.Retrying(
@@ -354,7 +355,7 @@ internal class SyncClient(
     private fun heldCount(): Int = try {
         engine.held().size
     } catch (e: Exception) {
-        logger.w(e) { "Could not count held items" }
+        logger.w { "Could not count held items (${e::class.simpleName})" }
         0
     }
 

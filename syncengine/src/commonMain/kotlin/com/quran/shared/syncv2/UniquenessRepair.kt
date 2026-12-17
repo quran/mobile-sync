@@ -1,6 +1,6 @@
 package com.quran.shared.syncv2
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 
 /**
  * Restores the local unique indexes after the merge, before anything is written:
@@ -16,7 +16,7 @@ class UniquenessRepair(
     private val merger: Merger,
     private val repointChildren: (SyncType, Long, Long) -> Unit
 ) {
-    private val logger = Logger.withTag("SyncV2UniquenessRepair")
+    private val logger = mobileSyncLogger("SyncV2UniquenessRepair")
 
     fun repair(items: List<MergeItem>) {
         repeat(MAX_PASSES) {
@@ -49,7 +49,7 @@ class UniquenessRepair(
             // DELETE is pushed: a remote loser is never inserted, but is bound to a tombstone, so it can't stay on the
             // server if the winner's UPDATE never lands or moves on.
             group.sortedByDescending { type.clock(it.working!!) }.drop(1).forEach {
-                logger.i { "${type.name}: ${it.remoteId} loses $key to a newer item" }
+                logger.i { "${type.name}: a newer item takes the key" }
                 it.working = null
                 if (it.localId == null) it.bindAsTombstone = true
             }
@@ -57,7 +57,7 @@ class UniquenessRepair(
         }
         if (localKeyChanges.isNotEmpty()) {
             localKeyChanges.forEach {
-                logger.i { "${type.name}: reverting local key change of ${it.remoteId} that clashes on $key" }
+                logger.i { "${type.name}: reverting conflicting local key change" }
                 it.working = it.base
             }
             return
@@ -75,7 +75,7 @@ class UniquenessRepair(
                 n += 1
                 candidate = if (n > MAX_SUFFIX) null else type.disambiguate(item.working!!, n)
             }
-            logger.i { "${type.name}: disambiguating a clash -> ${candidate?.let(type::naturalKey)}" }
+            logger.i { "${type.name}: resolving a clash (dropped=${candidate == null})" }
             item.working = candidate
         }
     }

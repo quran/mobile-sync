@@ -2,8 +2,11 @@ package com.quran.shared.logging
 
 import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
+import co.touchlab.kermit.LoggerConfig
 import co.touchlab.kermit.Severity
+import co.touchlab.kermit.platformLogWriter
 import kotlin.concurrent.Volatile
+import kotlin.native.HiddenFromObjC
 
 enum class MobileSyncLogSeverity {
     VERBOSE,
@@ -14,39 +17,54 @@ enum class MobileSyncLogSeverity {
     ASSERT
 }
 
-/**
- * Receives Mobile Sync logs, possibly from several threads at once. A logged error's stack trace
- * follows the message on its own lines.
- */
+/** Receives Mobile Sync diagnostics, possibly from several threads at once. */
 fun interface MobileSyncLogSink {
     fun log(severity: MobileSyncLogSeverity, tag: String, message: String)
 }
 
-/** Chooses where Mobile Sync logs go; until [configure] is called, they go to the platform log. */
-object MobileSyncLogging {
-    @Volatile
-    internal var detailedHttpLogs: Boolean = false
-        private set
+// A process-wide Kermit writer would also collect arbitrary messages from the host and other libraries.
+private object DiagnosticLogConfig : LoggerConfig {
+    private val platform = platformLogWriter()
 
+    @Volatile
+    override var logWriterList = listOf(DiagnosticLogWriter(Severity.Verbose) { severity, tag, message ->
+        platform.log(severity, message, tag)
+    })
+
+    override val minSeverity: Severity get() = logWriterList.single().minSeverity
+}
+
+/** For Mobile Sync modules only. Use a fixed tag and keep private values out of messages at the source. */
+@HiddenFromObjC
+fun mobileSyncLogger(tag: String): Logger = Logger(DiagnosticLogConfig, tag)
+
+/** Chooses where Mobile Sync logs go. Until [configure] is called, they go to the platform log. */
+object MobileSyncLogging {
     /**
-     * Sends Mobile Sync logs at [minSeverity] or above to [sink].
-     *
-     * At [MobileSyncLogSeverity.DEBUG] or below, HTTP calls also log headers and bodies, which hold
-     * user content such as note text. HTTP clients read this when they are created, so call it
-     * before `SharedDependencyGraph.init`. This replaces Kermit's process-wide logger configuration,
-     * so other Kermit users log there too.
+     * Sends only Mobile Sync logs at [minSeverity] or above to [sink], including from existing clients.
+     * Each sink enforces its own threshold even when reconfigured while a message is being built.
+     * Debug and verbose add operational detail without enabling HTTP headers, bodies or user content.
+     * Call before graph creation to capture startup. The host's Kermit configuration is unaffected.
      */
     fun configure(sink: MobileSyncLogSink, minSeverity: MobileSyncLogSeverity) {
-        detailedHttpLogs = minSeverity <= MobileSyncLogSeverity.DEBUG
-        Logger.setMinSeverity(minSeverity.toKermitSeverity())
-        Logger.setLogWriters(SinkLogWriter(sink))
+        val writer = DiagnosticLogWriter(minSeverity.toKermitSeverity()) { severity, tag, message ->
+            sink.log(severity.toMobileSyncLogSeverity(), tag, message)
+        }
+        DiagnosticLogConfig.logWriterList = listOf(writer)
     }
 }
 
-internal class SinkLogWriter(private val sink: MobileSyncLogSink) : LogWriter() {
+private class DiagnosticLogWriter(
+    val minSeverity: Severity,
+    private val emit: (severity: Severity, tag: String, message: String) -> Unit
+) : LogWriter() {
+    // Kermit checks the config before evaluating the message, then selects a writer afterward.
+    override fun isLoggable(tag: String, severity: Severity): Boolean = severity >= minSeverity
+
     override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
-        val text = throwable?.let { "$message\n${it.stackTraceToString()}" } ?: message
-        sink.log(severity.toMobileSyncLogSeverity(), tag, text)
+        // Exception messages, causes and suppressed exceptions may contain credentials or user text.
+        val text = throwable?.let { "$message (${it::class.simpleName})" } ?: message
+        emit(severity, tag, text)
     }
 }
 

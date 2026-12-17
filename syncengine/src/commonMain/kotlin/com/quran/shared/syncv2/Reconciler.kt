@@ -1,6 +1,6 @@
 package com.quran.shared.syncv2
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import kotlin.math.abs
 
 /**
@@ -8,7 +8,7 @@ import kotlin.math.abs
  * natural-key revival, the three-way merge, uniqueness repair and the write-back.
  */
 class Reconciler(private val store: SyncStore, private val types: List<SyncType>, private val refs: Refs) {
-    private val logger = Logger.withTag("SyncV2Reconciler")
+    private val logger = mobileSyncLogger("SyncV2Reconciler")
     private val restoredParents = mutableMapOf<String, Set<Long>>()
     /** Parents edited themselves (not only through a child) and deleted remotely: recreated with all their children. */
     private val recreatedParents = mutableMapOf<String, Set<Long>>()
@@ -64,7 +64,7 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
      */
     private fun remoteItems(type: SyncType, entries: List<RemoteEntry>): Map<String, RemoteItem> {
         val (unresolved, items) = type.fromRemote(entries, refs).partition { it is RemoteItem.Unresolved }
-        unresolved.forEach { logger.w { "${type.name}: skipping ${it.remoteId}: ${(it as RemoteItem.Unresolved).reason}" } }
+        unresolved.forEach { logger.w { "${type.name}: skipping item with ${(it as RemoteItem.Unresolved).reason}" } }
         return items.associateBy { it.remoteId }
     }
 
@@ -158,7 +158,7 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
         val linked = mutableSetOf<MergeItem>()
         pairs.forEach { (local, target) ->
             if (local in linked || target in linked) return@forEach
-            logger.i { "${type.name}: linking new ${local.localId} to the equal remote ${target.remoteId}" }
+            logger.i { "${type.name}: linking matching local and remote items" }
             linked += local
             linked += target
             target.localId = local.localId
@@ -206,7 +206,7 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
         }
         if (!remoteChanged) return
         items.filter { it.heldReason == SyncErrors.UNIQUE_HOLD }.forEach {
-            logger.i { "${type.name} ${it.localId}: a remote change may have freed its name; retrying" }
+            logger.i { "${type.name}: retrying after a remote change may have freed the name" }
             it.heldReason = null
             it.heldState = null
         }
@@ -219,7 +219,7 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
         items.forEach { item ->
             val parentId = item.working?.let { parentId(it, parent) } ?: return@forEach
             if (parentId in parents) return@forEach
-            logger.w { "${type.name}: dropping ${item.remoteId ?: item.localId}, its parent $parentId is gone" }
+            logger.w { "${type.name}: dropping item with a missing parent" }
             item.working = null
             droppedOrphans += 1
         }

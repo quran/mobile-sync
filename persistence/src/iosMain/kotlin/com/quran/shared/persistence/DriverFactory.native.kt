@@ -3,11 +3,11 @@ package com.quran.shared.persistence
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
-import co.touchlab.kermit.Logger
 import co.touchlab.sqliter.DatabaseConfiguration
 import co.touchlab.sqliter.DatabaseFileContext
 import co.touchlab.sqliter.interop.SQLiteExceptionErrorCode
 import co.touchlab.sqliter.interop.SqliteErrorType
+import com.quran.shared.logging.mobileSyncLogger
 import kotlin.native.HiddenFromObjC
 
 actual class DriverFactory internal constructor(
@@ -38,7 +38,7 @@ actual class DriverFactory internal constructor(
             openRecreatingCorruptDatabase()
         } catch (e: Exception) {
             if (!e.isStorageFull()) throw e
-            logger.w(e) { "Not enough storage to open database $name" }
+            logger.w { "Not enough storage to open database" }
             throw DatabaseStorageFullException(e)
         }
     }
@@ -64,7 +64,7 @@ actual class DriverFactory internal constructor(
             openCheckedDriver()
         } catch (e: Exception) {
             if (e.isStorageFull() || !e.isCorruption()) throw e
-            logger.e(e) { "Database $name is corrupt; deleting and recreating it" }
+            logger.e { "Recreating corrupt database" }
             DatabaseFileContext.deleteDatabase(name)
             openCheckedDriver()
         }
@@ -103,7 +103,7 @@ actual class DriverFactory internal constructor(
     private companion object {
         const val DATABASE_NAME = "user_data.db"
         const val QUICK_CHECK_OK = "ok"
-        val logger = Logger.withTag("DriverFactory")
+        val logger = mobileSyncLogger("DriverFactory")
     }
 }
 

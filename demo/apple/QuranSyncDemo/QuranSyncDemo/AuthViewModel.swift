@@ -28,7 +28,7 @@ class AuthViewModel: ObservableObject {
                 self.authState = state
             }
         } catch {
-            print("AuthViewModel: Error observing authStateFlow: \(error)")
+            print("AuthViewModel: Error observing authStateFlow: \(type(of: error))")
         }
     }
 

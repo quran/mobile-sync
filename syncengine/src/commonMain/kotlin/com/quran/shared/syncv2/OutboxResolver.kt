@@ -1,6 +1,6 @@
 package com.quran.shared.syncv2
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.syncv2.PushPlanner.Companion.CREATE
 import com.quran.shared.syncv2.PushPlanner.Companion.DELETE
 import com.quran.shared.syncv2.PushPlanner.Companion.UPDATE
@@ -21,7 +21,7 @@ class OutboxResolver(
     private val refs: Refs,
     private val planner: PushPlanner
 ) {
-    private val logger = Logger.withTag("SyncV2Outbox")
+    private val logger = mobileSyncLogger("SyncV2Outbox")
 
     fun resolve(entries: List<RemoteEntry>, account: String) {
         val outboxes = store.outboxes
@@ -40,7 +40,7 @@ class OutboxResolver(
                 ?.also { if (item.kind == CREATE) taken += item.type to it.remoteId }
         }
         val landed = outbox.landed || matches.values.any { it != null }
-        logger.i { "Outbox of ${outbox.items.size} at head ${outbox.head}: landed=$landed" }
+        logger.i { "Outbox of ${outbox.items.size}: landed=$landed" }
         if (!landed) return
         matches.forEach { (item, match) ->
             val type = typesByName[item.type] ?: return@forEach

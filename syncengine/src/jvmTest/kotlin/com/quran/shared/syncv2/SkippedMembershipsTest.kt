@@ -1,8 +1,7 @@
 package com.quran.shared.syncv2
 
-import co.touchlab.kermit.LogWriter
-import co.touchlab.kermit.Logger
-import co.touchlab.kermit.Severity
+import com.quran.shared.logging.MobileSyncLogSeverity
+import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.syncv2.Device.Companion.FAVORITES
 import com.quran.shared.syncv2.fake.FMembership
 import com.quran.shared.syncv2.fake.FNote
@@ -20,18 +19,16 @@ import kotlin.test.assertTrue
  * parents are written.
  */
 class SkippedMembershipsTest {
-    private val lines = mutableListOf<Pair<Severity, String>>()
-    private val writer = object : LogWriter() {
-        override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
-            synchronized(lines) { lines += severity to message }
-        }
-    }
+    private val lines = mutableListOf<Pair<MobileSyncLogSeverity, String>>()
 
     @BeforeTest
-    fun listen() = Logger.addLogWriter(writer)
+    fun listen() = MobileSyncLogging.configure(
+        sink = { severity, _, message -> synchronized(lines) { lines += severity to message } },
+        minSeverity = MobileSyncLogSeverity.DEBUG
+    )
 
     @AfterTest
-    fun stop() = Logger.setLogWriters(Logger.config.logWriterList - writer)
+    fun stop() = MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
 
     @Test
     fun `a membership of an unknown bookmark or collection is skipped and logged`() = FakeSyncServer().use { server ->
@@ -49,8 +46,9 @@ class SkippedMembershipsTest {
             device.settle()
 
             assertEquals(emptySet(), device.versesIn("Study"))
-            assertTrue(lines.any { "$study-page7" in it.second }, lines.toString())
-            assertTrue(lines.any { (severity, line) -> severity == Severity.Warn && "gone-$ayah" in line }, lines.toString())
+            assertTrue(lines.any { it.second == "Skipping membership: unknown ayah bookmark" }, lines.toString())
+            assertEquals(listOf("COLLECTION_AYAH: skipping item with unknown collection"), warnings())
+            assertTrue(lines.none { "$study-page7" in it.second || "gone-$ayah" in it.second }, lines.toString())
         }
     }
 
@@ -96,14 +94,17 @@ class SkippedMembershipsTest {
             device.settle()
 
             assertEquals(emptyList(), device.noteBodies())
-            listOf("badnote", "badslot").forEach { id ->
-                assertEquals(1, warnings().count { id in it }, "$id: ${warnings()}")
-            }
+            assertEquals(
+                listOf("NOTE: skipping item with unreadable ranges", "READING_BOOKMARK: skipping item with unsupported location"),
+                warnings().sorted()
+            )
+            val privateValues = listOf("badnote", "badslot", "not a range", "A note body", "verses_6236")
+            assertTrue(lines.none { (_, message) -> privateValues.any { it in message } }, lines.toString())
         }
     }
 
     /** Warnings so far, but the lost POST's own. */
     private fun warnings(): List<String> = synchronized(lines) {
-        lines.filter { it.first >= Severity.Warn }.map { it.second }.filterNot { it.startsWith("Sync failed") }
+        lines.filter { it.first >= MobileSyncLogSeverity.WARN }.map { it.second }.filterNot { it.startsWith("Sync failed") }
     }
 }

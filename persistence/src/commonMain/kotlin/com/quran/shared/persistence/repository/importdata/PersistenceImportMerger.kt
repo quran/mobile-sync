@@ -1,6 +1,6 @@
 package com.quran.shared.persistence.repository.importdata
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.QuranDatabase
 import com.quran.shared.persistence.input.ImportAyahHighlight
 import com.quran.shared.persistence.input.ImportCollection
@@ -37,7 +37,7 @@ internal class PersistenceImportMerger(
     private val newNotes by lazy { noteStore.batch() }
     private val sessionStore = ReadingSessionStore(synced)
     private val readingBookmarkStore = ReadingBookmarkStore(synced)
-    private val logger = Logger.withTag("PersistenceImport")
+    private val logger = mobileSyncLogger("PersistenceImport")
     private val notesQueries = synced.notesQueries
     private var bookmarksImported = 0
     private var collectionsImported = 0

@@ -1,6 +1,6 @@
 package com.quran.shared.syncv2
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.syncv2.db.SyncV2Database
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -53,7 +53,7 @@ class SyncEngineV2(
     private val version: String,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
-    private val logger = Logger.withTag("SyncEngineV2")
+    private val logger = mobileSyncLogger("SyncEngineV2")
     val store = SyncStore(database)
     private val refs = StoreRefs(store)
     private val planner = PushPlanner(store, types, refs)
@@ -94,16 +94,16 @@ class SyncEngineV2(
 
     private fun failure(error: Exception): SyncResult = when (error) {
         is SyncSupersededException -> {
-            logger.i { "Sync abandoned: ${error.message}" }
+            logger.i { "Sync superseded" }
             SyncResult.Failed(error.message!!, retryable = true, cause = error)
         }
         is SyncHttpException -> {
-            logger.w { "Sync failed: ${error.message}" }
+            logger.w { "Sync failed: HTTP ${error.status}" }
             SyncResult.Failed(error.message ?: "HTTP ${error.status}", retryable = SyncErrors.isRetryable(error.status), cause = error)
         }
         else -> {
             // Network errors: the outbox (if any) stays, and the next run resolves it.
-            logger.w { "Sync failed: $error" }
+            logger.w { "Sync failed: ${error::class.simpleName}" }
             SyncResult.Failed(error.toString(), retryable = true, cause = error)
         }
     }

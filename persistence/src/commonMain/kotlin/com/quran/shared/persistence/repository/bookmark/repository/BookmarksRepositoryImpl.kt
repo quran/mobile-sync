@@ -1,7 +1,7 @@
 package com.quran.shared.persistence.repository.bookmark.repository
 
-import co.touchlab.kermit.Logger
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.model.BookmarkCollectionsReplacementResult
 import com.quran.shared.persistence.repository.collection.CollectionStore
 import com.quran.shared.persistence.repository.collection.isHighlight
@@ -24,7 +24,7 @@ class BookmarksRepositoryImpl(
     private val database: SyncV2Database
 ) : BookmarksRepository {
 
-    private val logger = Logger.withTag("BookmarksRepository")
+    private val logger = mobileSyncLogger("BookmarksRepository")
     private val store = CollectionStore(database)
 
     override suspend fun replaceAyahBookmarkCollections(
@@ -41,7 +41,7 @@ class BookmarksRepositoryImpl(
     ): BookmarkCollectionsReplacementResult {
         val at = timestamp.toEpochMillisecondsFromPlatform()
         val requested = collectionIds.map(String::trim).filter(String::isNotEmpty).toSet()
-        logger.i { "Replacing ayah bookmark collection memberships for $sura:$ayah" }
+        logger.i { "Replacing ayah bookmark collection memberships" }
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
                 val desired = requested.mapNotNull { id ->

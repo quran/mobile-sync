@@ -148,13 +148,19 @@ If you override `AuthConfig.redirectUri` or `AuthConfig.postLogoutRedirectUri` o
 the corresponding manifest placeholders aligned with those URIs.
 
 Graph construction does not require an Android `Activity`. Build the graph from application
-context and runtime configuration. Optionally route Mobile Sync's logs to the app's logger with
-`MobileSyncLogging.configure(sink, minSeverity)`; it must come before `SharedDependencyGraph.init`,
-because HTTP clients read the severity when they are created. At `DEBUG`, HTTP calls also log their
-headers and bodies, which hold user content such as note text. `configure` replaces Kermit's
-process-wide logger configuration, so if the app or another library also logs with Kermit, those
-logs reach the sink too. Without `configure`, logs go to the platform log, including a summary
-line for each HTTP request and response.
+context and runtime configuration. To route Mobile Sync diagnostics to the app's logger, add
+`com.quran:logging` at the same version as `com.quran:mobile-sync`. Call
+`MobileSyncLogging.configure(sink, minSeverity)` before `SharedDependencyGraph.init` to capture
+startup. Change the level or sink later with another call, including for existing HTTP clients.
+Until configured, diagnostics go to the platform log. Mobile Sync uses its own Kermit configuration
+and leaves the host's logger alone.
+
+At every level, including `DEBUG` and `VERBOSE`, HTTP logs contain only the known method and route,
+numeric status, elapsed time and failure type. Unknown methods and routes get fixed labels. Logs omit
+URLs, headers, bodies, credentials, token claims, profile data, item identifiers, names, note text,
+reading locations and raw exception details. Debug adds operational details such as merge counts.
+These limits apply to Mobile Sync's own diagnostics. Avoid logging the domain objects, auth state
+or exceptions returned to the host, which can contain private data.
 
 ```kotlin
 import com.quran.shared.logging.MobileSyncLogSeverity
@@ -206,8 +212,8 @@ graph.authService.login(uiLocales = listOf(activity.resources.configuration.loca
 
 ### 2. Initialize managed app graph (iOS/Swift)
 
-As on Android, the optional `MobileSyncLogging.configure(sink:minSeverity:)` call must come before
-`SharedDependencyGraph.doInit`, because HTTP clients read the severity when they are created.
+As on Android, call `MobileSyncLogging.configure(sink:minSeverity:)` before
+`SharedDependencyGraph.doInit` to capture startup. You can reconfigure it while the app runs.
 
 Kotlin default arguments are not exported to Swift, so pass every argument, such as
 `triggerSync(immediately: false)`.

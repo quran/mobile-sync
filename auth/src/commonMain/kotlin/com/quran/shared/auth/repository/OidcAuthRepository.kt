@@ -14,6 +14,7 @@ import com.quran.shared.auth.model.withProfile
 import com.quran.shared.auth.persistence.AuthStorage
 import com.quran.shared.auth.utils.currentTimeMillis
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.mobileSyncLogger
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.request.HttpRequestBuilder
@@ -45,7 +46,7 @@ class OidcAuthRepository(
     private val authConfig: AuthConfig,
     private val authStorage: AuthStorage,
     private val oidcClient: OpenIdConnectClient,
-    private val logger: Logger = Logger.withTag("OidcAuthRepository")
+    private val logger: Logger = mobileSyncLogger("OidcAuthRepository")
 ) : AuthRepositoryLoginCommitCallbacks {
 
     private val refreshMutex = Mutex()
@@ -135,7 +136,9 @@ class OidcAuthRepository(
             if (e.isExpectedLoginEnd()) {
                 logger.i { "Login ended without a session: ${e::class.simpleName}" }
             } else {
-                logger.e(e) { "Login failed" }
+                // The OIDC exception and its causes can quote a callback URL or response body.
+                val reason = if (e is InvalidIdTokenException) e.reason else e::class.simpleName
+                logger.e { "Login failed: $reason" }
             }
             throw e
         } finally {
@@ -202,10 +205,10 @@ class OidcAuthRepository(
                 // keeps the session.
                 currentCoroutineContext().ensureActive()
                 if (e.isTransientRefreshFailure()) {
-                    logger.w(e) { "Token refresh failed for a transient reason; keeping the session" }
+                    logger.w { "Token refresh failed (${e::class.simpleName}), keeping the session" }
                     throw e
                 }
-                logger.e(e) { "Token refresh failed, clearing session" }
+                logger.e { "Token refresh failed, clearing session (${e::class.simpleName})" }
                 // Critical: If refresh fails, session is invalid unless logout/login already moved the session on.
                 val invalidationResult = sessionMutex.withLock {
                     invalidateLocalSessionIfPersistedGenerationCurrentLocked(refreshState.generation)
@@ -284,7 +287,7 @@ class OidcAuthRepository(
 
     private class LoginSupersededException : IllegalStateException("Login was superseded by a newer session lifecycle change")
 
-    private class InvalidIdTokenException(reason: String) : IllegalStateException("Sign-in failed: $reason")
+    private class InvalidIdTokenException(val reason: String) : IllegalStateException("Sign-in failed: $reason")
 
     /**
      * A login the user cancelled at the system prompt, or one a newer session change superseded, is not a fault.
@@ -486,7 +489,7 @@ class OidcAuthRepository(
             RemoteLogoutMode.TOKEN_REVOCATION_ONLY
         )
         failures.forEach { failure ->
-            logger.w(failure.exception) { "Remote logout cleanup failed: ${failure.operation}" }
+            logger.w { "Remote logout cleanup failed: ${failure.operation} (${failure.exception::class.simpleName})" }
         }
     }
 

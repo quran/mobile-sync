@@ -1,8 +1,8 @@
 package com.quran.shared.auth.utils
 
+import com.quran.shared.auth.di.AuthModule
 import com.quran.shared.logging.MobileSyncLogSeverity
 import com.quran.shared.logging.MobileSyncLogging
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.forms.submitForm
@@ -14,6 +14,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.parameters
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,9 +34,9 @@ class AuthHttpLoggingTest {
             sink = { _, tag, message -> if (tag == "AuthHttp") messages += message },
             minSeverity = MobileSyncLogSeverity.DEBUG
         )
-        val secrets = listOf("client-credentials", "old-refresh", "new-access", "new-id", "new-refresh")
-        val client = HttpClient(
-            MockEngine {
+        val client = AuthModule.createAuthHttpClient(
+            json = Json,
+            engine = MockEngine {
                 respond(
                     content = """{"access_token":"new-access","id_token":"new-id","refresh_token":"new-refresh",""" +
                         """"token_type":"Bearer","expires_in":3600}""",
@@ -43,27 +44,26 @@ class AuthHttpLoggingTest {
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
             }
-        ) {
-            installAuthHttpLogging()
-        }
+        )
 
         client.submitForm(
-            url = "https://auth.example.com/oauth2/token",
+            url = "https://auth.example.com/oauth2/token?state=private-state",
             formParameters = parameters {
                 append("grant_type", "refresh_token")
                 append("client_id", "quran-ios")
                 append("refresh_token", "old-refresh")
                 append("scope", "openid")
+                append("code_verifier", "private-verifier")
+                append("code", "private-code")
+                append("unknown_field", "other-private-data")
             }
         ) {
             header(HttpHeaders.Authorization, "Basic client-credentials")
+            header(HttpHeaders.Cookie, "private-cookie")
         }.bodyAsText()
 
-        // A summary line and its details for both the request and the response.
-        assertEquals(4, messages.size)
-        val leaks = messages.filter { message -> secrets.any { it in message } }
-        assertTrue(leaks.isEmpty(), "Leaked tokens: $leaks")
-        assertTrue(messages.any { "grant_type=refresh_token&client_id=quran-ios&refresh_token=***" in it })
-        assertTrue(messages.any { """"refresh_token":"***"""" in it })
+        assertEquals(2, messages.size)
+        assertEquals("--> POST /oauth2/token", messages.first())
+        assertTrue(Regex("""<-- 200 POST /oauth2/token \(\d+ms\)""").matches(messages.last()), messages.last())
     }
 }

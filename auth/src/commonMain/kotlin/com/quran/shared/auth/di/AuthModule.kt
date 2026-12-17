@@ -6,8 +6,8 @@ import com.quran.shared.auth.persistence.AuthStorage
 import com.quran.shared.auth.repository.AuthRepository
 import com.quran.shared.auth.repository.OidcAuthRepository
 import com.quran.shared.auth.repository.UnconfiguredAuthRepository
-import com.quran.shared.auth.utils.installAuthHttpLogging
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.installHttpLogging
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
@@ -69,7 +69,7 @@ abstract class AuthModule {
          */
         internal fun createAuthHttpClient(json: Json, engine: HttpClientEngine? = null): HttpClient {
             val configure: HttpClientConfig<*>.() -> Unit = {
-                installAuthHttpLogging()
+                installHttpLogging(tag = "AuthHttp")
                 install(ContentNegotiation) {
                     json(json)
                 }

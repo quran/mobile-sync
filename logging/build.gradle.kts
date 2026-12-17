@@ -11,9 +11,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.kermit)
+            api(libs.kermit)
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.logging)
         }
 
         commonTest.dependencies {

@@ -161,6 +161,8 @@ class OidcAuthRepositoryIdTokenLoginTest {
 
                 assertNoSession(repository)
             }
+            val secrets = listOf("opaque-id-token", "other-client", "accounts.example.com")
+            assertTrue(logs.none { (_, message) -> secrets.any { it in message } }, "Leaked token or claims: $logs")
         }
 
     @Test

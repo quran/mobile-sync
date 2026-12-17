@@ -1,6 +1,6 @@
 package com.quran.shared.syncv2
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.syncv2.PushPlanner.Companion.CREATE
 import com.quran.shared.syncv2.PushPlanner.Companion.DELETE
 import com.quran.shared.syncv2.PushPlanner.Companion.UPDATE
@@ -61,7 +61,7 @@ class Pusher(
     private val memory: PushMemory,
     private val now: () -> Long
 ) {
-    private val logger = Logger.withTag("SyncV2Pusher")
+    private val logger = mobileSyncLogger("SyncV2Pusher")
 
     private sealed interface Sent {
         data class Ok(val head: Long) : Sent
@@ -119,7 +119,7 @@ class Pusher(
         val result = try {
             api.post(head, batch.map { it.mutation })
         } catch (error: SyncHttpException) {
-            logger.w { "POST of ${batch.size} failed: ${error.message} (index=${error.mutationIndex})" }
+            logger.w { "POST of ${batch.size} failed: HTTP ${error.status} (index=${error.mutationIndex})" }
             // A 4xx was rejected before anything applied; a 5xx may have landed, so its outbox stays for the next GET.
             if (error.status < 500) generation.transaction { store.outboxes = store.outboxes - outbox }
             return Posted.Rejected(error)
@@ -281,7 +281,7 @@ class Pusher(
             error.status == 404 -> store.remove(type.name, planned.localId)
             // Forbidden for this item: revert to base. Known 403s are prevented up front (read-only collections).
             error.status == 403 && row?.base != null -> {
-                logger.w { "${type.name} ${planned.localId}: reverting a forbidden ${planned.kind}" }
+                logger.w { "${type.name}: reverting a forbidden ${planned.kind}" }
                 if (planned.kind == DELETE) planner.restore(type, planned.localId, row.base) else type.update(planned.localId, row.base)
             }
             // A duplicate name may be freed by another device: a remote change to the type releases it (Reconciler);
@@ -295,7 +295,7 @@ class Pusher(
         val type = planned.type
         val row = store.row(type.name, planned.localId)
         val reason = SyncErrors.holdReason(error)
-        logger.w { "${type.name} ${planned.localId}: holding ${planned.kind} ($reason)" }
+        logger.w { "${type.name}: holding ${planned.kind} (HTTP ${error.status})" }
         // The working state, not a temporary step: a hold is released when working differs from what it holds.
         store.put(type.name, SyncRow(planned.localId, row?.remoteId, row?.base, reason, planned.holdState, until))
     }

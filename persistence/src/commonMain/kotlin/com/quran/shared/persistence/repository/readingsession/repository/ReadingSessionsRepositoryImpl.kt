@@ -1,8 +1,8 @@
 package com.quran.shared.persistence.repository.readingsession.repository
 
 import app.cash.sqldelight.coroutines.asFlow
-import co.touchlab.kermit.Logger
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.model.ReadingSession
 import com.quran.shared.persistence.repository.readingsession.ReadingSessionStore
 import com.quran.shared.persistence.util.PlatformDateTime
@@ -28,7 +28,7 @@ class ReadingSessionsRepositoryImpl(
     private val database: SyncV2Database
 ) : ReadingSessionsRepository {
 
-    private val logger = Logger.withTag("ReadingSessionsRepository")
+    private val logger = mobileSyncLogger("ReadingSessionsRepository")
     private val store = ReadingSessionStore(database)
 
     override suspend fun getReadingSessions(): List<ReadingSession> = withContext(Dispatchers.IO) {
@@ -44,7 +44,7 @@ class ReadingSessionsRepositoryImpl(
         addReadingSession(sura, ayah, currentPlatformDateTime())
 
     override suspend fun addReadingSession(sura: Int, ayah: Int, timestamp: PlatformDateTime): ReadingSession {
-        logger.i { "Adding reading session ($sura:$ayah)" }
+        logger.i { "Adding reading session" }
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult { visit(sura, ayah, at) }
@@ -60,7 +60,7 @@ class ReadingSessionsRepositoryImpl(
         ayah: Int,
         timestamp: PlatformDateTime
     ): ReadingSession {
-        logger.i { "Updating reading session id=$id to $sura:$ayah" }
+        logger.i { "Updating reading session" }
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
@@ -68,7 +68,7 @@ class ReadingSessionsRepositoryImpl(
                 if (existing == null) {
                     // A sync, the prune, a delete or a reset removed the session the caller still holds; record the
                     // visit so the reader's place is kept, and the caller adopts the returned id.
-                    logger.i { "Reading session id=$id is gone; recording a visit at $sura:$ayah instead" }
+                    logger.i { "Recording a visit for a missing reading session" }
                     return@transactionWithResult visit(sura, ayah, at)
                 }
                 val kept = store.move(existing.local_id, sura, ayah, at)
@@ -86,7 +86,7 @@ class ReadingSessionsRepositoryImpl(
     }
 
     override suspend fun deleteReadingSession(sura: Int, ayah: Int): Boolean {
-        logger.i { "Deleting reading session for $sura:$ayah" }
+        logger.i { "Deleting reading session" }
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
                 val existing = store.at(sura, ayah) ?: return@transactionWithResult false

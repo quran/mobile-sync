@@ -4,7 +4,6 @@ import co.touchlab.kermit.Logger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class MobileSyncLoggingTest {
     private data class Entry(val severity: MobileSyncLogSeverity, val tag: String, val message: String)
@@ -26,7 +25,7 @@ class MobileSyncLoggingTest {
     @Test
     fun `sink receives every severity with its tag`() {
         configure()
-        val logger = Logger.withTag("NotesSyncAdapter")
+        val logger = mobileSyncLogger("NotesSyncAdapter")
 
         logger.v { "verbose" }
         logger.d { "debug" }
@@ -51,17 +50,31 @@ class MobileSyncLoggingTest {
     @Test
     fun `logs below the minimum severity are dropped`() {
         configure(MobileSyncLogSeverity.DEBUG)
-        val logger = Logger.withTag("PostMutationsRequest")
+        val logger = mobileSyncLogger("PostMutationsRequest")
 
-        logger.v { "Request body" }
+        logger.v { error("Filtered messages should not be evaluated") }
         logger.d { "Request summary" }
 
         assertEquals(listOf(Entry(MobileSyncLogSeverity.DEBUG, "PostMutationsRequest", "Request summary")), entries)
     }
 
     @Test
+    fun `a sink configured during message evaluation enforces its own minimum severity`() {
+        MobileSyncLogging.configure(sink = { _, _, _ -> }, minSeverity = MobileSyncLogSeverity.DEBUG)
+        val logger = mobileSyncLogger("Scheduler")
+
+        logger.d {
+            configure(MobileSyncLogSeverity.ERROR)
+            "in flight"
+        }
+        logger.e { "failed" }
+
+        assertEquals(listOf(Entry(MobileSyncLogSeverity.ERROR, "Scheduler", "failed")), entries)
+    }
+
+    @Test
     fun `loggers created before configure use the sink`() {
-        val logger = Logger.withTag("Scheduler")
+        val logger = mobileSyncLogger("Scheduler")
         configure()
 
         logger.i { "scheduled" }
@@ -70,14 +83,29 @@ class MobileSyncLoggingTest {
     }
 
     @Test
-    fun `a logged error's stack trace follows the message`() {
-        configure()
+    fun `throwables do not forward messages or stack traces to the sink`() {
+        configure(MobileSyncLogSeverity.DEBUG)
+        val failure = IllegalStateException("access-token", Exception("nested-secret"))
+        failure.addSuppressed(Exception("suppressed-secret"))
 
-        Logger.withTag("QuranDataService").e(IllegalStateException("boom")) { "Logout failed" }
+        mobileSyncLogger("QuranDataService").e(failure) { "Logout failed" }
 
-        val entry = entries.single()
-        assertEquals(MobileSyncLogSeverity.ERROR, entry.severity)
-        assertTrue(entry.message.startsWith("Logout failed\n"))
-        assertTrue(entry.message.contains("IllegalStateException: boom"))
+        assertEquals(
+            listOf(Entry(MobileSyncLogSeverity.ERROR, "QuranDataService", "Logout failed (IllegalStateException)")),
+            entries
+        )
+    }
+
+    @Test
+    fun `configuring mobile sync leaves other Kermit logs out of the sink`() {
+        val writers = Logger.config.logWriterList
+        val severity = Logger.config.minSeverity
+        configure(MobileSyncLogSeverity.DEBUG)
+
+        Logger.withTag("OtherLibrary").i { "Unrelated message" }
+
+        assertEquals(emptyList(), entries)
+        assertEquals(writers, Logger.config.logWriterList)
+        assertEquals(severity, Logger.config.minSeverity)
     }
 }

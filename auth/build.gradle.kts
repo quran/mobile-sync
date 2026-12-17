@@ -66,7 +66,6 @@ kotlin {
             api(libs.multiplatform.settings)
             api(libs.multiplatform.settings.coroutines)
             api(libs.oidc.tokenstore)
-            implementation(libs.kermit)
             implementation(libs.kotlinx.serialization.json)
             api(libs.androidx.lifecycle.viewmodel) // using `api` for better access from swift code
             api(projects.mutationsDefinitions)

@@ -24,7 +24,8 @@ sealed interface RemoteItem {
     data class Deleted(override val remoteId: String, override val timestamp: Long) : RemoteItem
     /**
      * An entry the type skips ([reason]): its data can't be read, or it refers to a parent this device can't resolve.
-     * It is never merged. A GET is mapped more than once in a run (outbox resolution, a parent's check for remote child
+     * The reason is logged, so use a fixed category without remote values. It is never merged.
+     * A GET is mapped more than once in a run (outbox resolution, a parent's check for remote child
      * edits), the earlier passes before its parents are written, when a parent new in that GET is not linked yet. Only
      * the [Reconciler], which maps a type after its parents, reports it, so a skip is logged once and only if it stands.
      */

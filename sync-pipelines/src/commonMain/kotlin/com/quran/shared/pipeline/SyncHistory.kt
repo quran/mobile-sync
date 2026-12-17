@@ -1,7 +1,7 @@
 package com.quran.shared.pipeline
 
 import app.cash.sqldelight.coroutines.asFlow
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.util.fromPlatform
 import com.quran.shared.persistence.util.toPlatform
 import com.quran.shared.pipeline.sync.SyncRunObserver
@@ -19,7 +19,7 @@ import kotlin.time.Instant
  * sync engine's wipe (a logout, an account switch) clears it with the rest of the sync state.
  */
 internal class SyncHistory(private val database: SyncV2Database) : SyncRunObserver {
-    private val logger = Logger.withTag("SyncHistory")
+    private val logger = mobileSyncLogger("SyncHistory")
     private val queries get() = database.sync_runQueries
 
     /** The newest runs first. */
@@ -47,7 +47,7 @@ internal class SyncHistory(private val database: SyncV2Database) : SyncRunObserv
                 queries.prune(LIMIT.toLong())
             }
         } catch (e: Exception) {
-            logger.e(e) { "Could not record a ${run.result} sync run" }
+            logger.e { "Could not record a ${run.result} sync run (${e::class.simpleName})" }
         }
     }
 

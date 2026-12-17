@@ -154,7 +154,7 @@ class NotesType(private val database: SyncV2Database) : SyncType {
         val body = entry.data.string("body")?.unescapeNoteBody() ?: return null
         val ranges = (entry.data["ranges"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull?.let(NoteRange::parse) }
         if (ranges.isNullOrEmpty() || ranges.any { it == null }) {
-            return RemoteItem.Unresolved(id, "unreadable ranges ${entry.data["ranges"]}", entry.timestamp)
+            return RemoteItem.Unresolved(id, "unreadable ranges", entry.timestamp)
         }
         val createdAt = entry.data.epochMillis("clientCreatedAt") ?: entry.timestamp
         val updatedAt = entry.data.epochMillis("clientUpdatedAt") ?: createdAt

@@ -64,15 +64,16 @@ class OidcAuthRepositoryLoginLoggingTest {
     }
 
     @Test
-    fun `a login that fails for another reason logs at error with the throwable`() = runTest(UnconfinedTestDispatcher()) {
-        val failure = OpenIdConnectException.AuthenticationFailure("invalid_client")
+    fun `a login failure logs only the failure type even when its message contains a secret`() = runTest(UnconfinedTestDispatcher()) {
+        val failure = OpenIdConnectException.AuthenticationFailure("private provider message")
         useAuthFlow { throw failure }
 
         assertFailsWith<OpenIdConnectException.AuthenticationFailure> { repository().login(uiLocales = emptyList()) }
 
-        val loginFailure = entries.single { it.message == "Login failed" }
+        val loginFailure = entries.single { it.message.startsWith("Login failed:") }
         assertEquals(Severity.Error, loginFailure.severity)
-        assertEquals(failure, loginFailure.throwable)
+        assertNull(loginFailure.throwable)
+        assertEquals("Login failed: AuthenticationFailure", loginFailure.message)
     }
 
     @Test
@@ -104,14 +105,15 @@ class OidcAuthRepositoryLoginLoggingTest {
     @Test
     fun `a failure carrying a cancellation while the login still runs logs at error`() =
         runTest(UnconfinedTestDispatcher()) {
-            val failure = OpenIdConnectException.TechnicalFailure("cancelled", CancellationException("cancelled"))
+            val failure = OpenIdConnectException.TechnicalFailure("secret", CancellationException("secret"))
             useAuthFlow { throw failure }
 
             assertFailsWith<OpenIdConnectException.TechnicalFailure> { repository().login(uiLocales = emptyList()) }
 
-            val loginFailure = entries.single { it.message == "Login failed" }
+            val loginFailure = entries.single { it.message.startsWith("Login failed:") }
             assertEquals(Severity.Error, loginFailure.severity)
-            assertEquals(failure, loginFailure.throwable)
+            assertNull(loginFailure.throwable)
+            assertEquals("Login failed: TechnicalFailure", loginFailure.message)
         }
 
     private fun repository(): OidcAuthRepository =
