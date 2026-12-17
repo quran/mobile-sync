@@ -1,5 +1,7 @@
 package com.quran.shared.syncv2
 
+import com.quran.shared.logging.logSyncRequest
+import com.quran.shared.logging.logSyncResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
@@ -86,6 +88,7 @@ class SyncApi(
                 parameter("page", page)
                 parameter("limit", pageSize)
                 head?.let { parameter("lastMutationAt", it) }
+                logSyncRequest()
             }
             val data = try {
                 response.successData()
@@ -131,6 +134,7 @@ class SyncApi(
             parameter("lastMutationAt", head)
             contentType(ContentType.Application.Json)
             setBody(body.toString())
+            logSyncRequest(body)
         }
         val data = response.successData()
         val posted = (data["mutations"] as? JsonArray).orEmpty().map { element ->
@@ -148,8 +152,14 @@ class SyncApi(
 
     private suspend fun HttpResponse.successData(): JsonObject {
         val text = bodyAsText()
-        if (!status.isSuccess()) throw parseSyncError(status.value, text)
-        return json.parseToJsonElement(text).jsonObject["data"]!!.jsonObject
+        if (!status.isSuccess()) {
+            val error = parseSyncError(status.value, text)
+            logSyncResponse(errorCode = error.code, mutationIndex = error.mutationIndex)
+            throw error
+        }
+        val root = json.parseToJsonElement(text).jsonObject
+        logSyncResponse(root)
+        return root["data"]!!.jsonObject
     }
 
     private fun JsonObject.long(key: String): Long = this[key]!!.jsonPrimitive.longOrNull!!

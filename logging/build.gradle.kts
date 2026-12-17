@@ -13,6 +13,7 @@ kotlin {
         commonMain.dependencies {
             api(libs.kermit)
             implementation(libs.ktor.client.core)
+            implementation(libs.kotlinx.serialization.json)
         }
 
         commonTest.dependencies {

@@ -13,7 +13,8 @@ import kotlin.native.HiddenFromObjC
 import kotlin.time.TimeSource
 
 /**
- * Logs only a known method and route, status number, elapsed time and failure type, at every severity.
+ * Logs only a known method and route, status number, elapsed time and failure type in both modes.
+ * The sync and profile endpoints opt into extra details separately, after parsing their own payloads.
  * Build these directly from the call. Formatted HTTP dumps can include secrets even on their first
  * line (a redirect URL, custom status text or an exception message). [redact] only sees safe summaries.
  */

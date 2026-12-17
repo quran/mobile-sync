@@ -1,9 +1,11 @@
 package com.quran.shared.logging
 
 import co.touchlab.kermit.Logger
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class MobileSyncLoggingTest {
     private data class Entry(val severity: MobileSyncLogSeverity, val tag: String, val message: String)
@@ -83,17 +85,51 @@ class MobileSyncLoggingTest {
     }
 
     @Test
-    fun `throwables do not forward messages or stack traces to the sink`() {
-        configure(MobileSyncLogSeverity.DEBUG)
+    fun `neither mode forwards exception messages causes or suppressed exceptions`() {
         val failure = IllegalStateException("access-token", Exception("nested-secret"))
         failure.addSuppressed(Exception("suppressed-secret"))
 
-        mobileSyncLogger("QuranDataService").e(failure) { "Logout failed" }
+        for (detail in MobileSyncLogDetail.entries) {
+            entries.clear()
+            MobileSyncLogging.configure(
+                sink = { severity, tag, message -> entries += Entry(severity, tag, message) },
+                minSeverity = MobileSyncLogSeverity.DEBUG,
+                detail = detail
+            )
+            mobileSyncLogger("QuranDataService").e(failure) { "Logout failed" }
 
-        assertEquals(
-            listOf(Entry(MobileSyncLogSeverity.ERROR, "QuranDataService", "Logout failed (IllegalStateException)")),
-            entries
+            assertEquals(
+                listOf(Entry(MobileSyncLogSeverity.ERROR, "QuranDataService", "Logout failed (IllegalStateException)")),
+                entries
+            )
+        }
+    }
+
+    @Test
+    fun `logging failures drop the record and cancellation still propagates`() {
+        MobileSyncLogging.configure(
+            sink = { _, _, _ -> error("Recording closed") },
+            minSeverity = MobileSyncLogSeverity.DEBUG,
+            detail = MobileSyncLogDetail.FULL
         )
+        mobileSyncLogger("SyncHttp").i { "summary" }
+        val writer = checkNotNull(fullDebugWriter())
+        writer.logDetails { error("Formatting failed") }
+        assertFailsWith<CancellationException> {
+            writer.logDetails { throw CancellationException() }
+        }
+    }
+
+    @Test
+    fun `reconfiguring during formatting discards the private message even for a new full recording`() {
+        val sink = MobileSyncLogSink { severity, tag, message -> entries += Entry(severity, tag, message) }
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+        val writer = checkNotNull(fullDebugWriter())
+        writer.logDetails {
+            MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+            "private"
+        }
+        assertEquals(emptyList(), entries)
     }
 
     @Test

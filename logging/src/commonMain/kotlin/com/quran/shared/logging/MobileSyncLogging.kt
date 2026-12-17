@@ -6,6 +6,7 @@ import co.touchlab.kermit.LoggerConfig
 import co.touchlab.kermit.Severity
 import co.touchlab.kermit.platformLogWriter
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.native.HiddenFromObjC
 
 enum class MobileSyncLogSeverity {
@@ -17,7 +18,16 @@ enum class MobileSyncLogSeverity {
     ASSERT
 }
 
-/** Receives Mobile Sync diagnostics, possibly from several threads at once. */
+/** Independent of severity. Only FULL permits user content in diagnostics. */
+enum class MobileSyncLogDetail {
+    SAFE,
+    FULL
+}
+
+/**
+ * Receives diagnostics, possibly from several threads at once. If the sink throws an exception,
+ * the record is dropped. Cancellation still propagates.
+ */
 fun interface MobileSyncLogSink {
     fun log(severity: MobileSyncLogSeverity, tag: String, message: String)
 }
@@ -38,35 +48,66 @@ private object DiagnosticLogConfig : LoggerConfig {
 @HiddenFromObjC
 fun mobileSyncLogger(tag: String): Logger = Logger(DiagnosticLogConfig, tag)
 
-/** Chooses where Mobile Sync logs go. Until [configure] is called, they go to the platform log. */
+/** Until [configure] is called, only SAFE diagnostics go to the platform log. */
 object MobileSyncLogging {
     /**
      * Sends only Mobile Sync logs at [minSeverity] or above to [sink], including from existing clients.
      * Each sink enforces its own threshold even when reconfigured while a message is being built.
-     * Debug and verbose add operational detail without enabling HTTP headers, bodies or user content.
+     * Always selects SAFE, including when ending a FULL recording.
      * Call before graph creation to capture startup. The host's Kermit configuration is unaffected.
      */
     fun configure(sink: MobileSyncLogSink, minSeverity: MobileSyncLogSeverity) {
-        val writer = DiagnosticLogWriter(minSeverity.toKermitSeverity()) { severity, tag, message ->
+        configure(sink, minSeverity, MobileSyncLogDetail.SAFE)
+    }
+
+    /**
+     * FULL adds selected sync and profile fields at DEBUG, including note bodies as sent and received.
+     * Use only with consent and a private sink. OAuth traffic stays summary-only.
+     * Reconfiguring does not wait for in-flight writes to the previous sink.
+     */
+    fun configure(sink: MobileSyncLogSink, minSeverity: MobileSyncLogSeverity, detail: MobileSyncLogDetail) {
+        val writer = DiagnosticLogWriter(minSeverity.toKermitSeverity(), detail) { severity, tag, message ->
             sink.log(severity.toMobileSyncLogSeverity(), tag, message)
         }
         DiagnosticLogConfig.logWriterList = listOf(writer)
     }
 }
 
-private class DiagnosticLogWriter(
+internal class DiagnosticLogWriter(
     val minSeverity: Severity,
+    val detail: MobileSyncLogDetail = MobileSyncLogDetail.SAFE,
     private val emit: (severity: Severity, tag: String, message: String) -> Unit
 ) : LogWriter() {
+    // Never send a private message through Kermit's mutable routing. A new recording can begin
+    // while a request is in flight or while a large response is being formatted.
+    fun logDetails(message: () -> String) = tryLog {
+        if (this !== fullDebugWriter()) return@tryLog
+        val text = message()
+        if (this === fullDebugWriter()) emit(Severity.Debug, "SyncHttp", text)
+    }
+
     // Kermit checks the config before evaluating the message, then selects a writer afterward.
     override fun isLoggable(tag: String, severity: Severity): Boolean = severity >= minSeverity
 
-    override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
+    override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) = tryLog {
         // Exception messages, causes and suppressed exceptions may contain credentials or user text.
         val text = throwable?.let { "$message (${it::class.simpleName})" } ?: message
         emit(severity, tag, text)
     }
+
+    private inline fun tryLog(write: () -> Unit) {
+        try {
+            write()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // A formatter or sink failure must not fail the operation being logged.
+        }
+    }
 }
+
+internal fun fullDebugWriter(): DiagnosticLogWriter? = DiagnosticLogConfig.logWriterList.single()
+    .takeIf { it.detail == MobileSyncLogDetail.FULL && it.minSeverity <= Severity.Debug }
 
 private fun Severity.toMobileSyncLogSeverity(): MobileSyncLogSeverity = when (this) {
     Severity.Verbose -> MobileSyncLogSeverity.VERBOSE

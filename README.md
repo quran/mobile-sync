@@ -155,12 +155,36 @@ startup. Change the level or sink later with another call, including for existin
 Until configured, diagnostics go to the platform log. Mobile Sync uses its own Kermit configuration
 and leaves the host's logger alone.
 
-At every level, including `DEBUG` and `VERBOSE`, HTTP logs contain only the known method and route,
-numeric status, elapsed time and failure type. Unknown methods and routes get fixed labels. Logs omit
-URLs, headers, bodies, credentials, token claims, profile data, item identifiers, names, note text,
-reading locations and raw exception details. Debug adds operational details such as merge counts.
-These limits apply to Mobile Sync's own diagnostics. Avoid logging the domain objects, auth state
-or exceptions returned to the host, which can contain private data.
+**`SAFE` is the default** before configuration and on every two-argument call. Even at `DEBUG`
+or `VERBOSE`, HTTP logs contain only the known method and route, numeric status, elapsed time and
+failure type. Debug adds operational details such as merge counts. No user content is included.
+
+**`FULL` is for a private recording with explicit consent.** It adds `DEBUG` lines for sync and
+profile calls. These include the host, route, numeric pagination and sync parameters, selected headers
+(JSON content type, length, retry delay) and selected JSON fields. Expect names, email, identifiers,
+notes, collections, reading locations and timestamps. A rejected write can include a recognized error
+code and mutation index. At `INFO` or higher, both modes produce the same logs.
+
+```kotlin
+// Start before reproducing the problem. Keep privateSink separate from crash reports and system logs.
+MobileSyncLogging.configure(privateSink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+// Stop, including on sign-out. The two-argument overload always returns to SAFE.
+MobileSyncLogging.configure(normalSink, MobileSyncLogSeverity.INFO)
+```
+
+Each call replaces the configuration for the whole SDK. Requests keep their original recording,
+and the SDK skips their private response details if it sees a configuration change. A write to the
+previous sink can still finish after the call returns. The host controls retention and sharing.
+If formatting or writing a record fails, the SDK drops the record and continues the operation.
+Cancellation still propagates.
+
+In both modes OAuth traffic stays summary-only. The SDK excludes authentication headers, cookies,
+token fields, arbitrary query parameters, raw errors and exception messages. Each known sync resource
+has its own list of logged fields. Unknown resources omit their mutation data.
+
+**`FULL` includes note bodies as sent and received**, including any links, passwords or other secrets
+the user wrote. Give the user a chance to review the recording before sharing it, including with
+an automated analysis service. Avoid logging domain objects, auth state and exceptions returned to the app.
 
 ```kotlin
 import com.quran.shared.logging.MobileSyncLogSeverity
@@ -214,6 +238,9 @@ graph.authService.login(uiLocales = listOf(activity.resources.configuration.loca
 
 As on Android, call `MobileSyncLogging.configure(sink:minSeverity:)` before
 `SharedDependencyGraph.doInit` to capture startup. You can reconfigure it while the app runs.
+For an opt-in recording, use
+`MobileSyncLogging.shared.configure(sink: privateSink, minSeverity: .debug, detail: .full)`.
+Call the two-argument overload again to end it and return to `.safe`.
 
 Kotlin default arguments are not exported to Swift, so pass every argument, such as
 `triggerSync(immediately: false)`.
