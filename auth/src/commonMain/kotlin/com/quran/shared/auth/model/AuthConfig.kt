@@ -25,7 +25,11 @@ data class AuthConfig(
     }
 
     val baseUrl: String = environment.baseUrl
-    val authorizationEndpoint = "$baseUrl/oauth2/auth"
+    // Start on the same site as hosted login so the browser skips the cross-site redirect.
+    val authorizationEndpoint = when (environment) {
+        AuthEnvironment.PRELIVE -> "https://prelive-oauth2.quran.com/oauth2/auth"
+        AuthEnvironment.PRODUCTION -> "https://oauth2.quran.com/oauth2/auth"
+    }
     val tokenEndpoint = "$baseUrl/oauth2/token"
     val endSessionEndpoint = "$baseUrl/oauth2/sessions/logout"
     val revocationEndpoint = "$baseUrl/oauth2/revoke"

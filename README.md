@@ -363,6 +363,8 @@ The published artifact can target either environment at runtime:
 - `PRELIVE` -> `https://prelive-oauth2.quran.foundation` and `https://apis-prelive.quran.foundation/auth`
 - `PRODUCTION` -> `https://oauth2.quran.foundation` and `https://apis.quran.foundation/auth`
 
+Browser authorization starts directly on `prelive-oauth2.quran.com` or `oauth2.quran.com` so it shares a site with hosted login. The issuer, token, logout and revocation endpoints stay on the corresponding `quran.foundation` host.
+
 `buildkonfig.flavor` now only controls the default fallback used when the app does not pass an explicit app environment.
 
 Default fallback (`gradle.properties`):

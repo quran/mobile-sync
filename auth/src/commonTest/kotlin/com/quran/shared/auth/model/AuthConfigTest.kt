@@ -14,7 +14,10 @@ class AuthConfigTest {
         )
 
         assertEquals("https://prelive-oauth2.quran.foundation", config.baseUrl)
+        assertEquals("https://prelive-oauth2.quran.com/oauth2/auth", config.authorizationEndpoint)
         assertEquals("https://prelive-oauth2.quran.foundation/oauth2/token", config.tokenEndpoint)
+        assertEquals("https://prelive-oauth2.quran.foundation/oauth2/sessions/logout", config.endSessionEndpoint)
+        assertEquals("https://prelive-oauth2.quran.foundation/oauth2/revoke", config.revocationEndpoint)
     }
 
     @Test
@@ -25,7 +28,10 @@ class AuthConfigTest {
         )
 
         assertEquals("https://oauth2.quran.foundation", config.baseUrl)
+        assertEquals("https://oauth2.quran.com/oauth2/auth", config.authorizationEndpoint)
         assertEquals("https://oauth2.quran.foundation/oauth2/token", config.tokenEndpoint)
+        assertEquals("https://oauth2.quran.foundation/oauth2/sessions/logout", config.endSessionEndpoint)
+        assertEquals("https://oauth2.quran.foundation/oauth2/revoke", config.revocationEndpoint)
     }
 
     @Test
