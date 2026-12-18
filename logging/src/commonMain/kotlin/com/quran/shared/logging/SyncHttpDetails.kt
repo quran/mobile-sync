@@ -1,35 +1,44 @@
 package com.quran.shared.logging
 
+import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.request
+import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.Url
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.headers
 import io.ktor.http.isSuccess
 import io.ktor.util.AttributeKey
 import io.ktor.util.StringValues
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.native.HiddenFromObjC
 
 private const val PROFILE = "/v1/users/profile"
 private const val SYNC = "/v1/sync"
 private const val MUTATIONS_PER_RECORD = 20
-private val syncParameters = listOf("mutationsSince", "page", "limit", "lastMutationAt")
-private val syncErrors = setOf("UniqueViolationError", "OutOfSyncError", "ValidationError", "NotFoundError", "ForbiddenError")
+internal val syncParameters = listOf("mutationsSince", "page", "limit", "lastMutationAt")
 
-private class Recording(val writer: DiagnosticLogWriter, val url: Url, val label: String, val profile: Boolean)
+internal val logsAtSend = AttributeKey<Unit>("MobileSyncLogsAtSend")
 private val recordingKey = AttributeKey<Recording>("MobileSyncRecording")
+private class Recording(
+    val writer: DiagnosticLogWriter,
+    val url: Url,
+    val label: String,
+    val profile: Boolean,
+    val body: JsonObject?,
+    val logAtSend: Boolean
+)
 
-/** Only called by the sync and profile APIs. Never inspect a raw Ktor body or an OAuth request. */
+/** Pass the sending [client] to include headers added by Ktor. Only record the endpoint's own JSON. */
 @HiddenFromObjC
-fun HttpRequestBuilder.logSyncRequest(body: JsonObject? = null) {
+fun HttpRequestBuilder.logSyncRequest(body: JsonObject? = null, client: HttpClient? = null) {
     val writer = fullDebugWriter() ?: return
     if (url.host.isEmpty()) return // build() would set the host before Ktor's DefaultRequest resolves it.
     val target = url.build()
@@ -44,164 +53,90 @@ fun HttpRequestBuilder.logSyncRequest(body: JsonObject? = null) {
     val path = if (target.encodedPath == "/auth$route") "/auth$route" else route
     val label = "${method.value} ${target.protocol.name}://${target.host}:${target.port}$path" +
         if (query.isEmpty()) "" else "?$query"
-    attributes.put(recordingKey, Recording(writer, target, label, route == PROFILE))
+    val recording = Recording(writer, target, label, route == PROFILE, body, client?.attributes?.contains(logsAtSend) == true)
+    attributes.put(recordingKey, recording)
+    // Ktor adds default headers after the request block. Standalone clients without the plugin
+    // can still record the headers explicitly supplied by the caller.
+    if (!recording.logAtSend) recording.logRequest(headers)
+}
+
+internal fun HttpRequestBuilder.logPreparedSyncRequest(content: OutgoingContent?) {
+    val recording = attributes.getOrNull(recordingKey) ?: return
+    if (recording.logAtSend && url.build() == recording.url) recording.logRequest(headers, content)
+}
+
+private fun Recording.logRequest(supplied: HeadersBuilder, content: OutgoingContent? = null) {
     writer.logDetails {
-        val requestHeaders = headers.build()
-        val payload = if (body == null) "" else " ${Projection(target, requestHeaders).sync(body)}"
-        "--> $label${requestHeaders.diagnosticHeaders()}$payload"
+        val requestHeaders = headers {
+            appendAll(supplied.build())
+            if (content != null) {
+                appendAll(content.headers)
+                content.contentType?.let { set(HttpHeaders.ContentType, it.toString()) }
+                content.contentLength?.let { set(HttpHeaders.ContentLength, it.toString()) }
+            }
+        }
+        val redaction = DiagnosticRedaction(url, requestHeaders)
+        val payload = if (body == null || profile) "" else " ${redaction.sync(body)}"
+        "--> $label${requestHeaders.diagnosticHeaders(redaction)}$payload"
     }
 }
 
 /**
- * Uses the endpoint's parsed JSON, with no fallback to raw text. Large sync pages get one summary
- * followed by batches so we never format a whole page of long notes into a single string.
+ * Use the endpoint's JSON even for errors and unexpected response shapes. Only sync accepts a
+ * bounded preview when parsing fails. Profiles always use a small set of fields on success.
  */
 @HiddenFromObjC
-fun HttpResponse.logSyncResponse(body: JsonObject? = null, errorCode: String? = null, mutationIndex: Int? = null) {
+fun HttpResponse.logSyncResponse(body: JsonElement? = null, malformedText: String? = null) {
     val recording = request.attributes.getOrNull(recordingKey) ?: return
     if (request.url != recording.url) return // Never follow a redirect into another endpoint's payload.
-    val data = body?.get("data") as? JsonObject
+    val root = body as? JsonObject
+    val data = root?.get("data") as? JsonObject
     val largePage = (data?.get("mutations") as? JsonArray)?.takeIf {
-        !recording.profile && status.isSuccess() && it.size > MUTATIONS_PER_RECORD
+        !recording.profile && it.size > MUTATIONS_PER_RECORD
     }
-    val projection by lazy(LazyThreadSafetyMode.NONE) { Projection(request.url, request.headers, headers) }
+    val redaction by lazy(LazyThreadSafetyMode.NONE) { DiagnosticRedaction(request.url, request.headers, headers) }
     recording.writer.logDetails {
-        val payload = if (body != null && status.isSuccess()) {
-            if (recording.profile) projection.profile(body) else projection.sync(body, includeMutations = largePage == null)
-        } else {
-            // An arbitrary server code or message can echo credentials, even on the sync host.
-            buildJsonObject {
-                if (errorCode in syncErrors) put("code", errorCode)
-                mutationIndex?.let { put("mutationIndex", it) }
+        val payload = when {
+            recording.profile -> if (status.isSuccess() && root != null) redaction.profile(root) else ""
+            largePage != null -> {
+                // Remove the array before filtering or serializing. A page can contain 1,000 long notes.
+                redaction.sync(JsonObject(root + ("data" to JsonObject(data - "mutations"))))
             }
+            body != null -> redaction.sync(body)
+            malformedText != null -> "invalid JSON, preview=" + JsonPrimitive(redaction.preview(malformedText))
+            else -> ""
         }
-        "<-- ${status.value} ${recording.label}${headers.diagnosticHeaders()} $payload"
+        "<-- ${status.value} ${recording.label}${headers.diagnosticHeaders(redaction)} $payload"
     }
     if (largePage == null) return
     for (start in largePage.indices step MUTATIONS_PER_RECORD) {
         recording.writer.logDetails {
             val end = minOf(start + MUTATIONS_PER_RECORD, largePage.size)
-            val batch = projection.mutationBatch(largePage.subList(start, end))
+            val batch = redaction.sync(JsonArray(largePage.subList(start, end)))
             "<-- ${recording.label} mutations ${start + 1}-$end/${largePage.size} $batch"
         }
     }
 }
 
-private fun StringValues.diagnosticHeaders(): String = buildString {
-    if (get(HttpHeaders.ContentType)?.substringBefore(';')?.trim().equals("application/json", ignoreCase = true)) {
-        append(" Content-Type=application/json")
-    }
-    for (name in listOf(HttpHeaders.ContentLength, HttpHeaders.RetryAfter)) {
-        get(name)?.toLongOrNull()?.let { append(" $name=$it") }
+private fun StringValues.diagnosticHeaders(redaction: DiagnosticRedaction): String = buildString {
+    this@diagnosticHeaders.forEach { name, values ->
+        if (name.isCredentialHeader()) return@forEach
+        for (value in values) {
+            // Content-Type parameters can contain arbitrary data such as multipart boundaries.
+            val text = redaction.headerValue(value)
+            val safeValue = if (name.equals(HttpHeaders.ContentType, ignoreCase = true)) text.substringBefore(';').trim() else text
+            append(" ${redaction.text(name)}=$safeValue")
+        }
     }
 }
 
-// Project the wire schema, never arbitrary keys, error messages, avatar URLs or opaque metadata.
-// In particular a new field added by the backend is private until explicitly reviewed here.
-private class Projection(url: Url, vararg headers: StringValues) {
-    // Also hide credentials reflected in an otherwise permitted text field.
-    private val credentials = buildSet {
-        url.user?.let { add(it) }
-        url.password?.let { add(it) }
-        url.parameters.forEach { name, values -> if (name !in syncParameters) addAll(values) }
-        for (values in headers) {
-            for (name in credentialHeaders) {
-                values.getAll(name)?.forEach { add(it.substringAfter(' ').trim()) }
-            }
-            values.getAll(HttpHeaders.Cookie)?.forEach { line ->
-                line.split(';').forEach { add(it.substringAfter('=').trim()) }
-            }
-            values.getAll(HttpHeaders.SetCookie)?.forEach { add(it.substringBefore(';').substringAfter('=').trim()) }
+private fun DiagnosticRedaction.profile(root: JsonObject) = buildJsonObject {
+    (root["success"] as? JsonPrimitive)?.takeUnless { it.isString }?.let { put("success", primitive(it, profile = true)) }
+    val data = root["data"] as? JsonObject ?: return@buildJsonObject
+    put("data", buildJsonObject {
+        for (field in listOf("id", "firstName", "lastName", "fullName", "email")) {
+            val value = data[field] as? JsonPrimitive ?: continue
+            put(field, primitive(value, profile = true))
         }
-        remove("")
-    }
-
-    fun profile(root: JsonObject) = buildJsonObject {
-        fields(root, "success")
-        (root["data"] as? JsonObject)?.let {
-            put("data", buildJsonObject { fields(it, "id", "firstName", "lastName", "fullName", "email") })
-        }
-    }
-
-    fun sync(root: JsonObject, includeMutations: Boolean = true) = buildJsonObject {
-        fields(root, "success")
-        if (includeMutations) mutations(root)
-        (root["data"] as? JsonObject)?.let {
-            put("data", buildJsonObject {
-                fields(it, "lastMutationAt", "hasMore")
-                if (includeMutations) mutations(it)
-            })
-        }
-    }
-
-    private fun JsonObjectBuilder.mutations(source: JsonObject) {
-        val mutations = source["mutations"] as? JsonArray ?: return
-        put("mutations", mutationBatch(mutations))
-    }
-
-    fun mutationBatch(values: List<JsonElement>) = JsonArray(values.mapNotNull { (it as? JsonObject)?.let(::mutation) })
-
-    private fun mutation(value: JsonObject) = buildJsonObject {
-        fields(value, "type", "resource", "resourceId", "timestamp")
-        val resource = (value["resource"] as? JsonPrimitive)?.content ?: return@buildJsonObject
-        val data = value["data"] as? JsonObject ?: return@buildJsonObject
-        resourceData(resource, data)?.let { put("data", it) }
-    }
-
-    private fun resourceData(resource: String, data: JsonObject): JsonObject? {
-        return buildJsonObject {
-            when (resource) {
-                "COLLECTION" -> {
-                    fields(data, "name", "slug", "isDefault", "isSystem", "isPrivate")
-                    metadataSource(data)
-                }
-                "BOOKMARK" -> fields(
-                    data, "bookmarkType", "bookmarkGroup", "isInDefaultCollection", "isReading",
-                    "type", "key", "verseNumber", "mushaf", "mushafId"
-                )
-                "COLLECTION_BOOKMARK" -> fields(data, "collectionId", "bookmarkId", "type", "key", "verseNumber", "mushaf", "mushafId")
-                "READING_SESSION" -> fields(data, "chapterNumber", "verseNumber")
-                "READING_BOOKMARK" -> {
-                    fields(data, "slot", "name", "mushafId", "type", "group", "key", "verseNumber")
-                    metadataSource(data)
-                }
-                "NOTE" -> {
-                    // FULL keeps the wire text, including links and any secrets the user wrote.
-                    (data["body"] as? JsonPrimitive)?.takeIf { it.isString }?.let { put("body", it) }
-                    fields(data, "source", "saveToQR", "archivedAt")
-                    (data["ranges"] as? JsonArray)?.let {
-                        put("ranges", JsonArray(it.filterIsInstance<JsonPrimitive>().map(::clean)))
-                    }
-                }
-                else -> return null
-            }
-            fields(data, "clientCreatedAt", "clientUpdatedAt")
-        }
-    }
-
-    private fun JsonObjectBuilder.metadataSource(data: JsonObject) {
-        (data["metadata"] as? JsonObject)?.let {
-            put("metadata", buildJsonObject { fields(it, "source") })
-        }
-    }
-
-    private fun JsonObjectBuilder.fields(source: JsonObject, vararg names: String) {
-        for (name in names) (source[name] as? JsonPrimitive)?.let { put(name, clean(it)) }
-    }
-
-    private fun clean(value: JsonPrimitive): JsonPrimitive {
-        val text = value.content
-        return if (credentials.any { it in text } || credentialPattern.containsMatchIn(text)) {
-            JsonPrimitive("[redacted]")
-        } else value
-    }
+    })
 }
-
-private val credentialHeaders = listOf(
-    HttpHeaders.Authorization, HttpHeaders.ProxyAuthorization, "x-auth-token", "x-client-id", "x-api-key"
-)
-
-// Drop a whole field rather than trying to find the end of embedded credentials or a signed URL.
-private val credentialPattern = Regex(
-    """(?i)\b(bearer|basic)\s+|(?:token|password|secret|authorization|cookie|code|verifier|api[_-]?key)["'\s]*[:=]|://|\beyJ[\w-]+\."""
-)

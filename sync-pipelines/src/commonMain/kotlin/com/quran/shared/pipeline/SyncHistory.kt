@@ -1,6 +1,7 @@
 package com.quran.shared.pipeline
 
 import app.cash.sqldelight.coroutines.asFlow
+import com.quran.shared.logging.logFailureDetails
 import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.util.fromPlatform
 import com.quran.shared.persistence.util.toPlatform
@@ -48,6 +49,7 @@ internal class SyncHistory(private val database: SyncV2Database) : SyncRunObserv
             }
         } catch (e: Exception) {
             logger.e { "Could not record a ${run.result} sync run (${e::class.simpleName})" }
+            logger.logFailureDetails(e)
         }
     }
 

@@ -159,11 +159,23 @@ and leaves the host's logger alone.
 or `VERBOSE`, HTTP logs contain only the known method and route, numeric status, elapsed time and
 failure type. Debug adds operational details such as merge counts. No user content is included.
 
-**`FULL` is for a private recording with explicit consent.** It adds `DEBUG` lines for sync and
-profile calls. These include the host, route, numeric pagination and sync parameters, selected headers
-(JSON content type, length, retry delay) and selected JSON fields. Expect names, email, identifiers,
-notes, collections, reading locations and timestamps. A rejected write can include a recognized error
-code and mutation index. At `INFO` or higher, both modes produce the same logs.
+**`FULL` is for a private recording with explicit consent.** It adds details at `DEBUG`.
+At `INFO` or higher, both modes produce the same logs.
+
+- Sync requests and responses include the parsed JSON, including new fields, unexpected types and
+  error bodies. Large response pages split into batches of up to 20 mutations. Malformed sync
+  responses and unquoted values get a filtered preview of up to 64 KiB of UTF-8 text before JSON
+  escaping. Longer previews show the beginning and end with a truncation marker.
+- Sync and profile calls include the host, route, numeric pagination and sync parameters, and
+  request and response headers visible to Ktor, including repeated values and gateway request IDs.
+  The SDK skips credential headers and masks header values containing `?` to cover query strings
+  in relative URLs. It keeps only the media type for `Content-Type`. Profile bodies are limited to
+  the ID, names and email.
+- Failed token and revocation calls can include the OAuth `error` and a filtered `error_description`.
+  OAuth requests and successful responses stay summary-only.
+- Selected sync and database failures include all available stack frames for the exception and
+  its causes, up to 16 exceptions in total. Each message is filtered and limited to 1,024 characters.
+  Suppressed exceptions are omitted. Authentication exceptions stay summary-only.
 
 ```kotlin
 // Start before reproducing the problem. Keep privateSink separate from crash reports and system logs.
@@ -178,13 +190,18 @@ previous sink can still finish after the call returns. The host controls retenti
 If formatting or writing a record fails, the SDK drops the record and continues the operation.
 Cancellation still propagates.
 
-In both modes OAuth traffic stays summary-only. The SDK excludes authentication headers, cookies,
-token fields, arbitrary query parameters, raw errors and exception messages. Each known sync resource
-has its own list of logged fields. Unknown resources omit their mutation data.
+The SDK excludes authentication headers, cookie headers and arbitrary query parameters. It masks known
+credential fields such as `access_token`, `id_token`, `refresh_token`, `client_secret` and `password`
+throughout sync JSON and filters text that echoes known request credentials. Only cookie values
+of eight characters or more are matched inside other text, so short preferences such as `lang=en`
+leave unrelated fields and notes intact. For OAuth errors, the SDK applies the same credential
+and URL checks to the original text and a copy decoded once as form data. It masks fields with
+invalid percent escapes.
 
-**`FULL` includes note bodies as sent and received**, including any links, passwords or other secrets
-the user wrote. Give the user a chance to review the recording before sharing it, including with
-an automated analysis service. Avoid logging domain objects, auth state and exceptions returned to the app.
+**Treat the entire recording as sensitive.** New server fields and free text can contain secrets.
+Note bodies include any links or passwords the user wrote. Give the user a chance to review the
+recording before sharing it, including with an automated analysis service. Avoid logging domain
+objects, auth state and exceptions returned to the app.
 
 ```kotlin
 import com.quran.shared.logging.MobileSyncLogSeverity
@@ -240,7 +257,10 @@ As on Android, call `MobileSyncLogging.configure(sink:minSeverity:)` before
 `SharedDependencyGraph.doInit` to capture startup. You can reconfigure it while the app runs.
 For an opt-in recording, use
 `MobileSyncLogging.shared.configure(sink: privateSink, minSeverity: .debug, detail: .full)`.
-Call the two-argument overload again to end it and return to `.safe`.
+Use a private file writer that preserves complete messages. A single 20-note batch can exceed
+180,000 characters, so an 8,192-character per-message limit would discard most of it. Check the
+exported file in a release build. Call the two-argument overload again to end the recording and
+return to `.safe`.
 
 Kotlin default arguments are not exported to Swift, so pass every argument, such as
 `triggerSync(immediately: false)`.

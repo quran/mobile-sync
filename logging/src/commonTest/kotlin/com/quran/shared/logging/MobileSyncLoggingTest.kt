@@ -6,6 +6,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class MobileSyncLoggingTest {
     private data class Entry(val severity: MobileSyncLogSeverity, val tag: String, val message: String)
@@ -85,7 +87,7 @@ class MobileSyncLoggingTest {
     }
 
     @Test
-    fun `neither mode forwards exception messages causes or suppressed exceptions`() {
+    fun `ordinary logger calls never forward exception messages causes or suppressed exceptions`() {
         val failure = IllegalStateException("access-token", Exception("nested-secret"))
         failure.addSuppressed(Exception("suppressed-secret"))
 
@@ -103,6 +105,36 @@ class MobileSyncLoggingTest {
                 entries
             )
         }
+    }
+
+    @Test
+    fun `full debug includes the filtered cause chain and stack frames without suppressed errors`() {
+        val logger = mobileSyncLogger("SyncClient")
+        val cause = IllegalArgumentException("database locked", Exception("Authorization: Bearer private-access"))
+        val failure = IllegalStateException("write failed", cause)
+        failure.addSuppressed(Exception("private-suppressed"))
+        val sink = MobileSyncLogSink { severity, tag, message -> entries += Entry(severity, tag, message) }
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG)
+        logger.logFailureDetails(failure)
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.INFO, MobileSyncLogDetail.FULL)
+        logger.logFailureDetails(failure)
+        assertTrue(entries.isEmpty())
+
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+        logger.logFailureDetails(failure)
+        val entry = entries.single()
+        assertEquals("SyncClient", entry.tag)
+        assertEquals(MobileSyncLogSeverity.DEBUG, entry.severity)
+        assertTrue(entry.message.startsWith("IllegalStateException: write failed"))
+        assertTrue("Caused by: IllegalArgumentException: database locked" in entry.message)
+        assertTrue("Caused by: Exception: [redacted]" in entry.message)
+        for (part in entry.message.split("Caused by: ")) {
+            assertTrue(part.lines().any { it.trimStart().startsWith("at ") }, part)
+        }
+
+        val decoder = Exception("Unexpected data\nJSON input: private-response\n  at private-location")
+        logger.logFailureDetails(Exception("Decoding failed", decoder))
+        assertFalse(entries.any { "private-" in it.message })
     }
 
     @Test

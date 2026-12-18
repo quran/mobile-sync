@@ -1,6 +1,7 @@
 package com.quran.shared.pipeline
 
 import app.cash.sqldelight.coroutines.asFlow
+import com.quran.shared.logging.logFailureDetails
 import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.syncv2.HeldItem
@@ -56,8 +57,8 @@ internal class HeldItems(private val database: SyncV2Database, scope: CoroutineS
     private fun readOrNull(): UnsyncedSnapshot? = try {
         read()
     } catch (e: Exception) {
-        // The class only: a message may quote what was read.
         logger.w { "Could not read the unsynced items (${e::class.simpleName}); keeping the last snapshot" }
+        logger.logFailureDetails(e)
         null
     }
 

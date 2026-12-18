@@ -1,6 +1,7 @@
 package com.quran.shared.pipeline
 
 import com.quran.shared.auth.service.AuthService
+import com.quran.shared.logging.MobileSyncLogDetail
 import com.quran.shared.logging.MobileSyncLogSeverity
 import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.persistence.DuplicateCollectionNameException
@@ -29,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class QuranDataServiceWriteLoggingTest {
     private data class Entry(val severity: MobileSyncLogSeverity, val message: String)
@@ -123,13 +125,24 @@ class QuranDataServiceWriteLoggingTest {
     }
 
     @Test
-    fun `a failed database write logs only its error type`() = runTest(dispatcher) {
+    fun `a failed database write adds a stack trace only in full debug`() = runTest(dispatcher) {
         service.awaitInitialization()
         database.driver.close()
 
         val thrown = assertFailsWith<Exception> { service.addNote("A reflection on mercy", 2, 255, 2, 255) }
 
         assertEquals(Entry(MobileSyncLogSeverity.ERROR, "Failed to add note: ${thrown::class.simpleName}"), failure("Failed to add note"))
+        assertFalse(logged().any { it.message.startsWith("${thrown::class.simpleName}:") })
+
+        MobileSyncLogging.configure(
+            sink = { severity, _, message -> synchronized(entries) { entries += Entry(severity, message) } },
+            minSeverity = MobileSyncLogSeverity.DEBUG,
+            detail = MobileSyncLogDetail.FULL
+        )
+        val again = assertFailsWith<Exception> { service.addNote("A reflection on mercy", 2, 255, 2, 255) }
+        assertEquals(thrown::class, again::class)
+        val trace = logged().single { it.severity == MobileSyncLogSeverity.DEBUG && it.message.startsWith("${again::class.simpleName}:") }
+        assertTrue(again.stackTrace.first().toString() in trace.message, trace.message)
     }
 
     private fun logged(): List<Entry> = synchronized(entries) { entries.toList() }

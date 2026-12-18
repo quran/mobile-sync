@@ -8,6 +8,7 @@ import com.quran.shared.auth.repository.RemoteLogoutMode
 import com.quran.shared.auth.repository.RemoteLogoutOperation
 import com.quran.shared.auth.service.AuthService
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.logFailureDetails
 import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.ReadOnlyCollectionException
@@ -522,7 +523,12 @@ class QuranDataService internal constructor(
             throw e
         } catch (e: Exception) {
             val message = "$errorMessage: ${e::class.simpleName}"
-            if (e.isRejection()) logger.i { message } else logger.e { message }
+            if (e.isRejection()) {
+                logger.i { message }
+            } else {
+                logger.e { message }
+                logger.logFailureDetails(e)
+            }
             throw e
         }
     }

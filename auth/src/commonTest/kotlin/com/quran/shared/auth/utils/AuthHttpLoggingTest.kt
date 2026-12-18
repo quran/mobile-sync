@@ -16,9 +16,11 @@ import io.ktor.http.headersOf
 import io.ktor.http.parameters
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AuthHttpLoggingTest {
@@ -27,6 +29,77 @@ class AuthHttpLoggingTest {
     @AfterTest
     fun tearDown() {
         MobileSyncLogging.configure(sink = { _, _, _ -> }, minSeverity = MobileSyncLogSeverity.VERBOSE)
+    }
+
+    @Test
+    fun `only full records OAuth error fields and never reflected tokens or raw response data`() = runTest {
+        var description = "The refresh token was revoked."
+        val client = AuthModule.createAuthHttpClient(Json, MockEngine {
+            respond(
+                """{"error":"invalid_grant","error_description":"$description","access_token":"private-access","state":"private-state"}""",
+                HttpStatusCode.BadRequest,
+                headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        })
+        val safe = listOf("The refresh token was revoked.", "Invalid%20scope+requested")
+        val sensitive = listOf(
+            "Rejected private-refresh+/==",
+            "Rejected private-refresh%2B%2F%3D%3D",
+            "Rejected private-refresh%2b%2f%3d%3d with bad escape %",
+            "Bearer+private-cred",
+            "access_token%3Dprivate-cred",
+            "com.quran.oauth%3A%2F%2Fcallback%3Fcode%3Dprivate-code",
+            "https%3A%2F%2Fexample.org%2Fprivate-callback",
+            "Bearer private-token"
+        )
+        for (detail in MobileSyncLogDetail.entries) {
+            MobileSyncLogging.configure({ _, _, message -> messages += message }, MobileSyncLogSeverity.DEBUG, detail)
+            for (value in safe + sensitive) {
+                messages.clear()
+                description = value
+                val response = client.submitForm(
+                    "https://example.org/oauth2/token",
+                    parameters { append("refresh_token", "private-refresh+/==") }
+                )
+                assertTrue("private-access" in response.bodyAsText())
+                val log = messages.joinToString()
+                assertEquals(detail == MobileSyncLogDetail.FULL, "invalid_grant" in log, log)
+                assertEquals(detail == MobileSyncLogDetail.FULL && value in safe, value in log, log)
+                assertFalse("private-" in log, log)
+            }
+        }
+    }
+
+    @Test
+    fun `full filters equivalent form encodings of OAuth credentials and client IDs`() = runTest {
+        val basic = Base64.encode("app:private-basic+/==".encodeToByteArray())
+        val client = AuthModule.createAuthHttpClient(Json, MockEngine { request ->
+            val error = if (request.headers[HttpHeaders.Authorization] == null) {
+                """{"error":"private-refresh%2b%2f%3d%3d","error_description":"Rejected private-client"}"""
+            } else {
+                """{"error":"invalid_client","error_description":"Rejected private-basic%2b%2F%3D%3d"}"""
+            }
+            respond(error, HttpStatusCode.BadRequest, headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        MobileSyncLogging.configure(
+            { _, _, message -> messages += message }, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL
+        )
+        client.submitForm(
+            "https://example.org/oauth2/token",
+            parameters {
+                append("refresh_token", "private-refresh+/==")
+                append("client_id", "private-client")
+            }
+        ).bodyAsText()
+        client.submitForm("https://example.org/oauth2/token") {
+            header(HttpHeaders.Authorization, "Basic $basic")
+        }.bodyAsText()
+        client.close()
+
+        val errors = messages.filter { "error_description" in it }
+        assertEquals(2, errors.size)
+        assertTrue(errors.first().endsWith("""{"error":"[redacted]","error_description":"[redacted]"}"""))
+        assertTrue(errors.last().endsWith("""{"error":"invalid_client","error_description":"[redacted]"}"""))
     }
 
     @Test

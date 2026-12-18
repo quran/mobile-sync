@@ -7,6 +7,7 @@ import co.touchlab.sqliter.DatabaseConfiguration
 import co.touchlab.sqliter.DatabaseFileContext
 import co.touchlab.sqliter.interop.SQLiteExceptionErrorCode
 import co.touchlab.sqliter.interop.SqliteErrorType
+import com.quran.shared.logging.logFailureDetails
 import com.quran.shared.logging.mobileSyncLogger
 import kotlin.native.HiddenFromObjC
 
@@ -39,6 +40,7 @@ actual class DriverFactory internal constructor(
         } catch (e: Exception) {
             if (!e.isStorageFull()) throw e
             logger.w { "Not enough storage to open database" }
+            logger.logFailureDetails(e)
             throw DatabaseStorageFullException(e)
         }
     }
@@ -65,6 +67,7 @@ actual class DriverFactory internal constructor(
         } catch (e: Exception) {
             if (e.isStorageFull() || !e.isCorruption()) throw e
             logger.e { "Recreating corrupt database" }
+            logger.logFailureDetails(e)
             DatabaseFileContext.deleteDatabase(name)
             openCheckedDriver()
         }

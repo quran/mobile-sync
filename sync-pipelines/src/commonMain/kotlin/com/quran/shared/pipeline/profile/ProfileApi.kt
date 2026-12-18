@@ -38,7 +38,7 @@ internal class ProfileApi(
     suspend fun fetch(headers: Map<String, String>, fetchedAt: () -> Long): FetchedProfile {
         val response = httpClient.get("${environment.endPointURL}/v1/users/profile") {
             headers { headers.forEach { (key, value) -> append(key, value) } }
-            logSyncRequest()
+            logSyncRequest(client = httpClient)
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {

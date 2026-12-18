@@ -1,6 +1,8 @@
 package com.quran.shared.pipeline.sync
 
+import com.quran.shared.auth.model.AuthenticationException
 import com.quran.shared.logging.installHttpLogging
+import com.quran.shared.logging.logFailureDetails
 import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.quran.shared.persistence.util.toPlatform
@@ -31,6 +33,7 @@ import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import kotlinx.io.IOException
+import org.publicvalue.multiplatform.oidc.OpenIdConnectException
 import kotlin.concurrent.Volatile
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -181,6 +184,7 @@ internal class SyncClient(
         throw cancellation
     } catch (error: Exception) {
         logger.e { "A sync attempt failed unexpectedly (${error::class.simpleName})" }
+        logFailureDetails(error)
         if (gate.canStartSync()) {
             val failure = SyncResult.Failed(error.toString(), retryable = false, cause = error)
             waiters.reportEnded(end(SyncRunResult.FAILED, failure.toSyncError()))
@@ -257,6 +261,16 @@ internal class SyncClient(
         return again.copy(retryable = false)
     }
 
+    private fun logFailureDetails(cause: Throwable?) {
+        // HTTP errors are recorded at the request, and getting headers can fail inside OIDC.
+        if (cause == null) return
+        val needsRequestContext = generateSequence(cause) { it.cause }.take(16).any {
+            it is SyncHttpException || it is OpenIdConnectException || it is AuthenticationException
+        }
+        if (needsRequestContext) return
+        logger.logFailureDetails(cause)
+    }
+
     private suspend fun failed(
         result: SyncResult.Failed,
         waiters: List<RunWaiter>,
@@ -268,6 +282,7 @@ internal class SyncClient(
                 return skipped("a logout or reset began during the run", waiters, SyncNowResult.Unavailable)
             }
         }
+        logFailureDetails(result.cause)
         result.retryAfterMillis?.let {
             pushBackoffUntil = now() + it
             pushBackoffHeaders = lastRequestHeaders
@@ -356,6 +371,7 @@ internal class SyncClient(
         engine.held().size
     } catch (e: Exception) {
         logger.w { "Could not count held items (${e::class.simpleName})" }
+        logger.logFailureDetails(e)
         0
     }
 

@@ -246,6 +246,7 @@ class ObservabilityScenariosTest {
             assertTrue(lines.any { "GET /v1/users/profile" in it })
             assertTrue(lines.any { "private-first" in it && "private-last" in it })
             assertTrue(lines.any { "GET " in it && "mutationsSince" in it && "private-remote-note" in it })
+            assertTrue(lines.any { "DEBUG SyncHttp <--" in it && it.contains("X-Mutation-At=", ignoreCase = true) })
             assertTrue(lines.any { "--> POST " in it && "private-local-note" in it })
             assertTrue(lines.filter { "private-" in it }.all { it.startsWith("DEBUG SyncHttp ") })
             val credentials = listOf(token, "integration-test-client", "Authorization", "x-auth-token", "secret")
@@ -283,6 +284,23 @@ class ObservabilityScenariosTest {
             assertEquals(1, run.posts)
             assertEquals(listOf(note), server.state(ALICE).notes.map { it.body })
             assertEquals(listOf("-->", "<--"), failedWrites)
+        } finally {
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
+        }
+    }
+
+    @Test
+    fun `OBS-09 full records malformed sync responses and the decoding failure before a retry`() = syncScenario {
+        val (phone) = signedIn("phone")
+        val lines = CopyOnWriteArrayList<String>()
+        val sink = MobileSyncLogSink { severity, tag, message -> lines += "$severity $tag $message" }
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+        try {
+            server.faults.malformedResponse()
+            assertSucceeded(phone.syncNow())
+
+            assertTrue(lines.any { "DEBUG SyncHttp <-- 200" in it && "invalid JSON" in it && "success" in it })
+            assertTrue(lines.any { "JsonDecodingException" in it && "SyncApi.successData" in it })
         } finally {
             MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
         }

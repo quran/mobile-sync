@@ -88,7 +88,7 @@ class SyncApi(
                 parameter("page", page)
                 parameter("limit", pageSize)
                 head?.let { parameter("lastMutationAt", it) }
-                logSyncRequest()
+                logSyncRequest(client = httpClient)
             }
             val data = try {
                 response.successData()
@@ -134,7 +134,7 @@ class SyncApi(
             parameter("lastMutationAt", head)
             contentType(ContentType.Application.Json)
             setBody(body.toString())
-            logSyncRequest(body)
+            logSyncRequest(body, httpClient)
         }
         val data = response.successData()
         val posted = (data["mutations"] as? JsonArray).orEmpty().map { element ->
@@ -152,14 +152,16 @@ class SyncApi(
 
     private suspend fun HttpResponse.successData(): JsonObject {
         val text = bodyAsText()
-        if (!status.isSuccess()) {
-            val error = parseSyncError(status.value, text)
-            logSyncResponse(errorCode = error.code, mutationIndex = error.mutationIndex)
-            throw error
+        val body = try {
+            json.parseToJsonElement(text)
+        } catch (failure: IllegalArgumentException) {
+            logSyncResponse(malformedText = text)
+            if (!status.isSuccess()) throw parseSyncError(status.value, text, null)
+            throw failure
         }
-        val root = json.parseToJsonElement(text).jsonObject
-        logSyncResponse(root)
-        return root["data"]!!.jsonObject
+        logSyncResponse(body)
+        if (!status.isSuccess()) throw parseSyncError(status.value, text, body as? JsonObject)
+        return body.jsonObject["data"]!!.jsonObject
     }
 
     private fun JsonObject.long(key: String): Long = this[key]!!.jsonPrimitive.longOrNull!!
@@ -176,8 +178,11 @@ class SyncApi(
  * - the API gateway's wrapper in production: `{message, type, success, requestId, details:{success, error:{...}}}`.
  * Gateway-only errors (401, 429, 5xx from the gateway itself) may carry no `error` at all.
  */
-internal fun parseSyncError(status: Int, text: String): SyncHttpException {
-    val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+internal fun parseSyncError(
+    status: Int,
+    text: String,
+    root: JsonObject? = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+): SyncHttpException {
     val error = root?.obj("error") ?: root?.obj("details")?.obj("error")
     val index = (error?.obj("details")?.get("mutationIndex") as? JsonPrimitive)?.intOrNull
     val message = error?.string("message") ?: root?.string("message") ?: text
