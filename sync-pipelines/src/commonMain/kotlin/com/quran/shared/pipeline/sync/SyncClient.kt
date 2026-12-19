@@ -1,7 +1,9 @@
 package com.quran.shared.pipeline.sync
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.auth.model.AuthenticationException
 import com.quran.shared.logging.installHttpLogging
+import com.quran.shared.logging.logFailureDetails
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.quran.shared.persistence.util.toPlatform
 import com.quran.shared.pipeline.SyncError
@@ -31,6 +33,7 @@ import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import kotlinx.io.IOException
+import org.publicvalue.multiplatform.oidc.OpenIdConnectException
 import kotlin.concurrent.Volatile
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -70,7 +73,7 @@ internal class SyncClient(
     /** Keeps the user's profile current; closed with this client. Null fetches no profile. */
     private val profiles: ProfileRefresher? = null
 ) : SynchronizationClient, AutoCloseable {
-    private val logger = Logger.withTag("SyncClient")
+    private val logger = mobileSyncLogger("SyncClient")
     private val scheduler = SyncScheduler(timings, dispatcher, now, ::runAttempt, random)
 
     @Volatile
@@ -180,7 +183,8 @@ internal class SyncClient(
         if (gate.canStartSync()) waiters.reportEnded(end(SyncRunResult.CANCELLED)) else run = null
         throw cancellation
     } catch (error: Exception) {
-        logger.e(error) { "A sync attempt failed unexpectedly" }
+        logger.e { "A sync attempt failed unexpectedly (${error::class.simpleName})" }
+        logFailureDetails(error)
         if (gate.canStartSync()) {
             val failure = SyncResult.Failed(error.toString(), retryable = false, cause = error)
             waiters.reportEnded(end(SyncRunResult.FAILED, failure.toSyncError()))
@@ -257,6 +261,16 @@ internal class SyncClient(
         return again.copy(retryable = false)
     }
 
+    private fun logFailureDetails(cause: Throwable?) {
+        // HTTP errors are recorded at the request, and getting headers can fail inside OIDC.
+        if (cause == null) return
+        val needsRequestContext = generateSequence(cause) { it.cause }.take(16).any {
+            it is SyncHttpException || it is OpenIdConnectException || it is AuthenticationException
+        }
+        if (needsRequestContext) return
+        logger.logFailureDetails(cause)
+    }
+
     private suspend fun failed(
         result: SyncResult.Failed,
         waiters: List<RunWaiter>,
@@ -268,6 +282,7 @@ internal class SyncClient(
                 return skipped("a logout or reset began during the run", waiters, SyncNowResult.Unavailable)
             }
         }
+        logFailureDetails(result.cause)
         result.retryAfterMillis?.let {
             pushBackoffUntil = now() + it
             pushBackoffHeaders = lastRequestHeaders
@@ -275,8 +290,9 @@ internal class SyncClient(
         val outcome = AttemptOutcome.Failed(result.retryable, result.retryAfterMillis)
         val delay = retryDelay(outcome)
         if (delay == null) {
-            logger.w { "Sync failed: ${result.reason}" }
-            waiters.reportEnded(end(SyncRunResult.FAILED, result.toSyncError()))
+            val error = result.toSyncError()
+            logger.w { "Sync failed: ${error.kind}" }
+            waiters.reportEnded(end(SyncRunResult.FAILED, error))
         } else {
             val failedAt = now()
             val retrying = SyncNowResult.Retrying(
@@ -354,7 +370,8 @@ internal class SyncClient(
     private fun heldCount(): Int = try {
         engine.held().size
     } catch (e: Exception) {
-        logger.w(e) { "Could not count held items" }
+        logger.w { "Could not count held items (${e::class.simpleName})" }
+        logger.logFailureDetails(e)
         0
     }
 
@@ -418,7 +435,7 @@ internal class SyncClient(
             now: () -> Long = { Clock.System.now().toEpochMilliseconds() }
         ): SyncClient {
             lateinit var client: SyncClient
-            val httpClient = createSyncHttpClient(engine)
+            val httpClient = createSyncHttpClient(environment.endPointURL, engine)
             val api = SyncApi(httpClient, environment.endPointURL) { client.requestHeaders() }
             val engine = SyncEngineV2(database, api, syncTypes(database), ENGINE_VERSION)
             val profiles = ProfileRefresher(ProfileApi(httpClient, environment), account, gate, dispatcher, now)
@@ -441,9 +458,9 @@ internal class SyncClient(
          * ignores the connect timeout and uses the socket timeout as the request's idle timeout, so on iOS the 60 s
          * idle timeout covers connecting too.
          */
-        internal fun createSyncHttpClient(engine: HttpClientEngine? = null): HttpClient {
+        internal fun createSyncHttpClient(syncBaseUrl: String, engine: HttpClientEngine? = null): HttpClient {
             val configure: HttpClientConfig<*>.() -> Unit = {
-                installHttpLogging(tag = "SyncHttp")
+                installHttpLogging(tag = "SyncHttp", syncBaseUrl = syncBaseUrl)
                 install(HttpTimeout) {
                     connectTimeoutMillis = SYNC_CONNECT_TIMEOUT_MS
                     socketTimeoutMillis = SYNC_SOCKET_TIMEOUT_MS

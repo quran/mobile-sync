@@ -6,7 +6,7 @@ import org.publicvalue.multiplatform.oidc.types.Jwt
 internal sealed interface IdTokenUser {
     data class Valid(val userInfo: UserInfo) : IdTokenUser
 
-    /** [reason] describes the rejection without the token itself, so it is safe to log. */
+    /** [reason] is a fixed diagnostic. Never include claims, the token or parser messages. */
     data class Rejected(val reason: String) : IdTokenUser
 }
 
@@ -21,18 +21,18 @@ internal sealed interface IdTokenUser {
 internal fun parseIdTokenUser(idToken: String, authConfig: AuthConfig): IdTokenUser {
     val claims = try {
         Jwt.parse(idToken).payload
-    } catch (e: Exception) {
-        return IdTokenUser.Rejected("the ID token is not a well-formed JWT (${e::class.simpleName}: ${e.message})")
+    } catch (_: Exception) {
+        return IdTokenUser.Rejected("the ID token is not a well-formed JWT")
     }
     val subject = claims.sub
     if (subject.isNullOrBlank()) {
         return IdTokenUser.Rejected("the ID token has no subject")
     }
     if (claims.iss != authConfig.baseUrl) {
-        return IdTokenUser.Rejected("the ID token's issuer '${claims.iss}' is not '${authConfig.baseUrl}'")
+        return IdTokenUser.Rejected("the ID token has an unexpected issuer")
     }
     if (claims.aud?.contains(authConfig.clientId) != true) {
-        return IdTokenUser.Rejected("the ID token's audience ${claims.aud} does not include this client")
+        return IdTokenUser.Rejected("the ID token's audience does not include this client")
     }
     val profile = claims.additionalClaims
     fun claim(name: String): String? = (profile[name] as? String)?.takeIf { it.isNotBlank() }

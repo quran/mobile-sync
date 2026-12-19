@@ -390,7 +390,7 @@ class ProfileRefresherTest {
         advanceUntilIdle()
         val environment = SynchronizationEnvironment("https://apis.quran.foundation/auth")
         refresher = ProfileRefresher(
-            ProfileApi(SyncClient.createSyncHttpClient(engine), environment),
+            ProfileApi(SyncClient.createSyncHttpClient(environment.endPointURL, engine), environment),
             AuthServiceSyncAccount(authService),
             object : SyncLifecycleGate {},
             main

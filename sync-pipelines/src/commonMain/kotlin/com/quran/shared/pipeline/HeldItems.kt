@@ -1,7 +1,8 @@
 package com.quran.shared.pipeline
 
 import app.cash.sqldelight.coroutines.asFlow
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.logFailureDetails
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.syncv2.HeldItem
 import com.quran.shared.syncv2.SyncEngineV2
@@ -35,7 +36,7 @@ import kotlinx.coroutines.flow.shareIn
  * last snapshot, and the next write reads again. It never reaches [scope], where it would end the reader for everyone.
  */
 internal class HeldItems(private val database: SyncV2Database, scope: CoroutineScope) {
-    private val logger = Logger.withTag("HeldItems")
+    private val logger = mobileSyncLogger("HeldItems")
     private val store = SyncStore(database)
     private val types = syncTypes(database)
     private val collectionAyahs = types.filterIsInstance<CollectionAyahsType>().single()
@@ -56,8 +57,8 @@ internal class HeldItems(private val database: SyncV2Database, scope: CoroutineS
     private fun readOrNull(): UnsyncedSnapshot? = try {
         read()
     } catch (e: Exception) {
-        // The class only: a message may quote what was read.
         logger.w { "Could not read the unsynced items (${e::class.simpleName}); keeping the last snapshot" }
+        logger.logFailureDetails(e)
         null
     }
 
@@ -74,7 +75,7 @@ internal class HeldItems(private val database: SyncV2Database, scope: CoroutineS
         val mappedHeld = held.mapNotNull { item -> toPublic(item, waitingOn = null)?.also { roots[item.type to item.localId] = it } }
         val mappedWaiting = waiting.mapNotNull { item ->
             val root = item.waitingOn?.let { roots[it.type to it.localId] }
-            if (root == null) logger.w { "${item.type} ${item.localId} waits on an item that isn't held" }
+            if (root == null) logger.w { "An item waits on an item that is not held" }
             toPublic(item, root)
         }
         return mappedHeld + mappedWaiting
@@ -82,11 +83,11 @@ internal class HeldItems(private val database: SyncV2Database, scope: CoroutineS
 
     private fun toPublic(item: HeldItem, waitingOn: HeldSyncItem?): HeldSyncItem? {
         val (type, id, collectionId) = identify(item) ?: run {
-            logger.w { "Skipping held ${item.type} ${item.localId}: unknown type or no such item" }
+            logger.w { "Skipping held item: unknown type or no such item" }
             return null
         }
         val hold = heldReason(item.reason) { text(item) }
-        if (hold.unknown) logger.w { "Unknown hold reason for ${item.type} ${item.localId}" }
+        if (hold.unknown) logger.w { "Unknown hold reason for $type" }
         return HeldSyncItem(type, id, collectionId, hold.reason, waitingOn, hold.httpStatus, hold.serverCode)
     }
 

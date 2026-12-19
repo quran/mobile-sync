@@ -1,95 +1,108 @@
 package com.quran.shared.logging
 
-import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.HttpClientCall
 import io.ktor.client.plugins.api.createClientPlugin
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logging
-import io.ktor.client.plugins.logging.LoggingFormat
-import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.plugins.isSaved
 import io.ktor.client.request.HttpSendPipeline
+import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.utils.unwrapCancellationException
+import io.ktor.http.DEFAULT_PORT
+import io.ktor.http.HttpMethod
 import io.ktor.http.URLBuilder
-import io.ktor.http.takeFrom
+import io.ktor.http.Url
+import io.ktor.http.encodedPath
+import io.ktor.util.AttributeKey
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.native.HiddenFromObjC
-import kotlin.time.Duration
 import kotlin.time.TimeSource
-import io.ktor.client.plugins.logging.Logger as KtorLogger
 
-private const val FAILED_CALL_PREFIX = "<-- HTTP FAILED"
+private const val SYNC = "/v1/sync"
+internal const val PROFILE = "/v1/users/profile"
+private val routes = listOf(SYNC, PROFILE, "/oauth2/token", "/oauth2/revoke", "/oauth2/sessions/logout", "/oauth2/auth")
+private val syncRequests = setOf("GET $SYNC", "POST $SYNC", "GET $PROFILE")
+private val recordingKey = AttributeKey<DiagnosticLogWriter>("MobileSyncRecording")
 
-// How Ktor's OkHttp format (3.6.0) logs a failed call: the cause alone, without the request.
-private const val KTOR_FAILED_CALL_PREFIX = "$FAILED_CALL_PREFIX: "
-
-private val sensitiveHeaders = listOf("Authorization", "Cookie", "Set-Cookie", "x-auth-token")
-
-/**
- * Logs this client's calls under [tag]: a summary line at info (warn when a call fails, unless it
- * was cancelled) and, when [MobileSyncLogging] allows debug, the whole entry at debug. A failed
- * call's summary names its request, such as `<-- HTTP FAILED GET https://… (60012ms): <cause>`.
- * [redact] runs on everything logged.
- *
- * Install it once per client: a second install (through `client.config {}`, say) would log failed calls with the
- * first install's logger and [redact], apart from the client's other lines.
- */
+/** Log summaries and filtered OAuth errors. Sync and profile details require a configured base URL. */
 @HiddenFromObjC
-fun HttpClientConfig<*>.installHttpLogging(tag: String, redact: (String) -> String = { it }) {
-    val callLogger = HttpCallLogger(Logger.withTag(tag), redact)
-    install(Logging) {
-        format = LoggingFormat.OkHttp
-        level = if (MobileSyncLogging.detailedHttpLogs) LogLevel.ALL else LogLevel.INFO
-        logger = callLogger
-        sanitizeHeader { header -> sensitiveHeaders.any { it.equals(header, ignoreCase = true) } }
+fun HttpClientConfig<*>.installHttpLogging(tag: String, redact: (String) -> String = { it }) =
+    installHttpLogging(tag, syncBaseUrl = null, redact = redact)
+
+/** Limit FULL sync and profile details to the exact endpoints under the absolute [syncBaseUrl]. */
+@HiddenFromObjC
+fun HttpClientConfig<*>.installHttpLogging(tag: String, syncBaseUrl: String?, redact: (String) -> String = { it }) {
+    val syncBase = syncBaseUrl?.let { base ->
+        URLBuilder(base).takeIf { it.protocolOrNull != null && it.host.isNotEmpty() }?.build()
     }
-    // Installed after Logging, so it runs inside Logging's interceptor and sees every failure Logging sees.
-    install(createFailedCallLogging(callLogger))
+    val logger = mobileSyncLogger(tag)
+    install(createClientPlugin("MobileSyncHttpLogging") {
+        // Consume the writer on the first send. Check the resolved destination on every send
+        // because other Ktor plugins can copy a builder before we consume its attributes.
+        onRequest { request, _ ->
+            fullDebugWriter()?.let { request.attributes.put(recordingKey, it) }
+        }
+        client.sendPipeline.intercept(HttpSendPipeline.Monitoring) {
+            val writer = context.attributes.takeOrNull(recordingKey)
+            val path = context.url.encodedPath
+            val route = routes.firstOrNull { path.endsWith(it) } ?: "other"
+            val method = when (context.method) {
+                HttpMethod.Get -> "GET"
+                HttpMethod.Post -> "POST"
+                else -> "OTHER"
+            }
+            val request = "$method $route"
+            logger.i { redact("--> $request") }
+            val recordSync = writer != null && request in syncRequests && syncBase?.matches(context.url, route) == true
+            if (recordSync) writer.logDetails(tag) { context.syncRequestDetails(route) }
+            val start = TimeSource.Monotonic.markNow()
+            val call = try {
+                proceed() as? HttpClientCall
+            } catch (cause: Throwable) {
+                val failure = cause.unwrapCancellationException()
+                val elapsed = start.elapsedNow().inWholeMilliseconds
+                val message = redact("<-- HTTP FAILED $request (${elapsed}ms): ${failure::class.simpleName}")
+                if (failure is CancellationException) logger.i { message } else logger.w { message }
+                throw cause
+            }
+            val response = call?.response ?: return@intercept
+            logger.i { redact("<-- ${response.status.value} $request (${start.elapsedNow().inWholeMilliseconds}ms)") }
+            if (writer == null || !response.isSaved) return@intercept
+            if (recordSync) {
+                // Ktor can still rewrite the request after monitoring. Only apply the original
+                // route's filtering to a response from that same endpoint and method.
+                val sent = call.request
+                if (sent.method.value != method || !syncBase.matches(URLBuilder(sent.url), route)) return@intercept
+                writer.whileRecording { writer.logSyncResponse(tag, route, response) }
+            } else if (syncBaseUrl == null && response.status.value in 400..599 &&
+                (request == "POST /oauth2/token" || request == "POST /oauth2/revoke")
+            ) {
+                writer.logDetails(tag) { call.oauthError(request) }
+            }
+        }
+    })
 }
 
-// Logs a failed call with its request. Ktor's own failure line has only the cause, which can't be tied to its
-// request when calls overlap, and a multi-line cause (Darwin's NSError) hides the URL from the summary.
-private fun createFailedCallLogging(callLogger: HttpCallLogger) = createClientPlugin("FailedCallLogging") {
-    client.sendPipeline.intercept(HttpSendPipeline.Monitoring) {
-        val start = TimeSource.Monotonic.markNow()
-        try {
-            proceed()
-        } catch (cause: Throwable) {
-            callLogger.logFailure(context, cause, start.elapsedNow())
-            throw cause
-        }
-    }
-}
+private fun Url.matches(target: URLBuilder, route: String): Boolean =
+    protocol == target.protocol && host.equals(target.host, ignoreCase = true) &&
+        port == (target.port.takeUnless { it == DEFAULT_PORT } ?: target.protocol.defaultPort) &&
+        target.encodedPath == encodedPath.trimEnd('/') + route
 
-// Ktor's OkHttp format logs each request and response as one message whose first line is the summary.
-internal class HttpCallLogger(
-    private val logger: Logger,
-    private val redact: (String) -> String
-) : KtorLogger {
-    override fun log(message: String) {
-        // logFailure logs the failure with its request instead.
-        if (message.startsWith(KTOR_FAILED_CALL_PREFIX)) return
-        log(message, warn = false)
+// Only inspect an already buffered failure so the OIDC library still receives the original response.
+private suspend fun HttpClientCall.oauthError(label: String): String? {
+    val body = Json.parseToJsonElement(response.bodyAsText()) as? JsonObject ?: return null
+    val code = (body["error"] as? JsonPrimitive)?.takeIf { it.isString } ?: return null
+    val form = (request.content as? FormDataContent)?.formData
+    val redaction = DiagnosticRedaction(request.url, request.headers, response.headers, form = form)
+    val error = buildJsonObject {
+        put("error", redaction.oauthText(code.content))
+        val description = body["error_description"] as? JsonPrimitive
+        if (description?.isString == true) put("error_description", redaction.oauthText(description.content))
     }
-
-    fun logFailure(request: HttpRequestBuilder, cause: Throwable, duration: Duration) {
-        // HttpTimeout fails a call by cancelling it with an HttpRequestTimeoutException as the cause, so only a
-        // cancellation with no other cause is the caller's own.
-        val failure = cause.unwrapCancellationException()
-        val url = URLBuilder().takeFrom(request.url).build()
-        val message = "$FAILED_CALL_PREFIX ${request.method.value} $url (${duration.inWholeMilliseconds}ms): $failure"
-        log(message, warn = failure !is CancellationException)
-    }
-
-    private fun log(message: String, warn: Boolean) {
-        val text = redact(message)
-        val summary = text.substringBefore('\n')
-        if (warn) {
-            logger.w { summary }
-        } else {
-            logger.i { summary }
-        }
-        if (summary.length < text.length) {
-            logger.d { text }
-        }
-    }
+    return "<-- ${response.status.value} $label $error"
 }

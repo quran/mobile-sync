@@ -1,5 +1,9 @@
 package com.quran.shared.pipeline.integration.scenarios
 
+import com.quran.shared.logging.MobileSyncLogDetail
+import com.quran.shared.logging.MobileSyncLogSeverity
+import com.quran.shared.logging.MobileSyncLogSink
+import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.persistence.TextLengthBound
 import com.quran.shared.persistence.TextLengthField
 import com.quran.shared.persistence.TextLengthLimitException
@@ -17,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -159,5 +164,145 @@ class ObservabilityScenariosTest {
         assertEquals(SyncRunResult.SUCCEEDED to 1, run.result to run.pushed)
         assertEquals(run, phone.data.syncHistory.first().first())
         assertEquals(listOf("Synced by a sync now"), server.state(ALICE).notes.map { it.body })
+    }
+
+    @Test
+    fun `OBS-06 debug logs hide credentials profile content and server errors across a real sync`() = syncScenario {
+        val lines = CopyOnWriteArrayList<String>()
+        MobileSyncLogging.configure(
+            sink = { severity, tag, message -> lines += "$severity $tag $message" },
+            minSeverity = MobileSyncLogSeverity.DEBUG
+        )
+        try {
+            val account = "private-account"
+            val phone = device("phone")
+            web(account).editProfile("private-first", "private-last", "https://example.com/private-photo")
+            web(account).createNote("private-remote-note", "3:107-3:108")
+            assertSucceeded(phone.login(account))
+            phone.auth.storesProfiles = true
+            phone.data.refreshProfile()
+            val token = checkNotNull(phone.auth.accessToken())
+
+            val collection = phone.data.addCollection("private-collection")
+            phone.data.updateCollection(collection.id, "private-renamed")
+            phone.data.replaceAyahBookmarkCollections(23, 112, listOf(collection.id))
+            phone.data.addReadingSession(18, 103)
+            phone.data.addNote("private-local-note", 2, 255, 2, 255)
+            assertSucceeded(phone.syncNow())
+
+            server.faults.rejectMutation(times = 1, code = "private-rejection", message = "private-reason") {
+                it.resource == "NOTE"
+            }
+            phone.data.addNote("private-rejected-note", 2, 110, 2, 110)
+            assertSucceeded(phone.syncNow())
+            assertTrue(lines.any { "holding CREATE (HTTP 422)" in it })
+
+            // Fail both sides of the protocol. Neither a server message nor an arbitrary code is log data.
+            server.faults.failRequests(times = ServerFaults.ALWAYS, status = 503, code = "private-code", message = "private-post")
+            phone.data.addNote("private-pending-note", 2, 111, 2, 111)
+            assertIs<SyncStatus.Failed>(phone.syncNow().status)
+            server.faults.failRequests(times = ServerFaults.ALWAYS, status = 503, message = "private-get") { !it.isPost }
+            assertIs<SyncStatus.Failed>(phone.syncNow().status)
+
+            assertTrue(lines.any { "DEBUG SyncV2Reconciler" in it })
+            assertTrue(lines.any { "GET /v1/users/profile" in it })
+            assertTrue(lines.any { "503 POST /v1/sync" in it })
+            assertTrue(lines.any { "503 GET /v1/sync" in it })
+            val privateValues = listOf(
+                "private-", token, "integration-test-client", "Authorization", "x-auth-token",
+                "23:112", "18:103", "2:255", "2:110", "2:111", "3:107", "mutationsSince", "lastMutationAt"
+            )
+            val leaks = lines.filter { line -> privateValues.any { it in line } }
+            assertEquals(emptyList(), leaks)
+        } finally {
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
+        }
+    }
+
+    @Test
+    fun `OBS-07 full records sync and profile content only at debug until the app returns to safe`() = syncScenario {
+        val lines = CopyOnWriteArrayList<String>()
+        val sink = MobileSyncLogSink { severity, tag, message -> lines += "$severity $tag $message" }
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG)
+        try {
+            val phone = device("phone")
+            val account = "diagnostics"
+            web(account).editProfile("private-first", "private-last", "https://example.com/photo?code=secret")
+            assertSucceeded(phone.login(account))
+            val token = checkNotNull(phone.auth.accessToken())
+            phone.auth.storesProfiles = true
+
+            MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+            phone.data.refreshProfile()
+            web(account).createNote("private-remote-note", "3:107-3:108")
+            phone.data.addNote("private-local-note", 2, 255, 2, 255)
+            assertSucceeded(phone.syncNow())
+
+            server.faults.mutationIndex = true
+            server.faults.rejectMutation(times = 1, message = "secret: $token") { it.resource == "NOTE" }
+            phone.data.addNote("private-rejected-note", 3, 11, 3, 11)
+            assertSucceeded(phone.syncNow())
+            assertTrue(lines.any { "DEBUG SyncHttp <-- 422" in it && "ValidationError" in it && "mutationIndex" in it })
+            assertTrue(lines.any { "GET /v1/users/profile" in it })
+            assertTrue(lines.any { "private-first" in it && "private-last" in it })
+            assertTrue(lines.any { "GET " in it && "mutationsSince" in it && "private-remote-note" in it })
+            assertTrue(lines.any { "DEBUG SyncHttp <--" in it && it.contains("X-Mutation-At=", ignoreCase = true) })
+            assertTrue(lines.any { "--> POST " in it && "private-local-note" in it })
+            assertTrue(lines.filter { "private-" in it }.all { it.startsWith("DEBUG SyncHttp ") })
+            val credentials = listOf(token, "integration-test-client", "Authorization", "x-auth-token", "secret")
+            assertEquals(emptyList(), lines.filter { line -> credentials.any { it in line } })
+
+            MobileSyncLogging.configure(sink, MobileSyncLogSeverity.VERBOSE)
+            lines.clear()
+            phone.data.refreshProfile()
+            phone.data.addNote("private-after-stop", 2, 110, 2, 110)
+            assertSucceeded(phone.syncNow())
+            assertTrue(lines.any { "POST /v1/sync" in it })
+            assertEquals(emptyList(), lines.filter { "private-" in it || "lastMutationAt" in it || token in it })
+        } finally {
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
+        }
+    }
+
+    @Test
+    fun `OBS-08 a failed private recording cannot prevent a POST or hide its response`() = syncScenario {
+        val (phone) = signedIn("phone")
+        val note = "x".repeat(4_900)
+        phone.data.addNote(note, 2, 255, 2, 255)
+        val failedWrites = CopyOnWriteArrayList<String>()
+        val sink = MobileSyncLogSink { _, _, message ->
+            if (message.length > 4_096) {
+                failedWrites += message.take(3)
+                throw IOException("Record too large")
+            }
+        }
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+        try {
+            val run = phone.syncNow()
+
+            assertSucceeded(run)
+            assertEquals(1, run.posts)
+            assertEquals(listOf(note), server.state(ALICE).notes.map { it.body })
+            assertEquals(listOf("-->", "<--"), failedWrites)
+        } finally {
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
+        }
+    }
+
+    @Test
+    fun `OBS-09 full records malformed sync responses and the decoding failure before a retry`() = syncScenario {
+        val (phone) = signedIn("phone")
+        val lines = CopyOnWriteArrayList<String>()
+        val sink = MobileSyncLogSink { severity, tag, message -> lines += "$severity $tag $message" }
+        MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
+        try {
+            server.faults.malformedResponse()
+            assertSucceeded(phone.syncNow())
+
+            assertTrue(lines.any { "DEBUG SyncHttp <-- 200" in it && "invalid JSON" in it && "success" in it })
+            assertTrue(lines.any { "JsonDecodingException" in it && "SyncApi.successData" in it })
+        } finally {
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
+        }
     }
 }

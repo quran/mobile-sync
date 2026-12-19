@@ -1,8 +1,8 @@
 package com.quran.shared.persistence.repository.collection.repository
 
 import app.cash.sqldelight.coroutines.asFlow
-import co.touchlab.kermit.Logger
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.ReadOnlyCollectionException
 import com.quran.shared.persistence.ReservedCollectionNameException
@@ -35,7 +35,7 @@ class CollectionsRepositoryImpl(
     private val database: SyncV2Database
 ) : CollectionsRepository {
 
-    private val logger = Logger.withTag("CollectionsRepository")
+    private val logger = mobileSyncLogger("CollectionsRepository")
     private val store = CollectionStore(database)
 
     override suspend fun getAllCollections(): List<Collection> = withContext(Dispatchers.IO) {
@@ -51,7 +51,7 @@ class CollectionsRepositoryImpl(
 
     /** Adding a name that is taken (trimmed, case-insensitive) throws [DuplicateCollectionNameException]. */
     override suspend fun addCollection(name: String, timestamp: PlatformDateTime): Collection {
-        logger.i { "Adding collection with name=$name" }
+        logger.i { "Adding collection" }
         if (isSystemCollectionName(name)) throw ReservedCollectionNameException(name)
         requireServerTextLength(TextLengthField.COLLECTION_NAME, name)
         val at = timestamp.toEpochMillisecondsFromPlatform()
@@ -68,7 +68,7 @@ class CollectionsRepositoryImpl(
         updateCollection(id, name, currentPlatformDateTime())
 
     override suspend fun updateCollection(id: String, name: String, timestamp: PlatformDateTime): Collection {
-        logger.i { "Updating collection id=$id with name=$name" }
+        logger.i { "Updating collection" }
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
@@ -88,7 +88,7 @@ class CollectionsRepositoryImpl(
     }
 
     override suspend fun deleteCollection(id: String): Boolean {
-        logger.i { "Deleting collection id=$id" }
+        logger.i { "Deleting collection" }
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
                 val existing = id.toLongOrNull()?.let(store::get) ?: return@transactionWithResult false

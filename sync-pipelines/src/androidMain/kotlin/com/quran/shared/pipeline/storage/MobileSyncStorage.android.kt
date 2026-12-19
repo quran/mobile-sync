@@ -9,7 +9,7 @@ import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.internal.SynchronizedObject
 import kotlinx.coroutines.internal.synchronized
 import okio.Path.Companion.toPath
-import org.publicvalue.multiplatform.oidc.tokenstore.AndroidSettingsTokenStore
+import org.publicvalue.multiplatform.oidc.tokenstore.AndroidDataStoreSettingsStore
 
 @OptIn(InternalCoroutinesApi::class)
 private val storageLock = SynchronizedObject()
@@ -51,7 +51,7 @@ private fun buildMobileSyncStorage(context: Context): MobileSyncStorage {
     }
 
     return MobileSyncStorage(
-        tokenStore = AndroidSettingsTokenStore(context),
+        tokenStore = tokenStore(AndroidDataStoreSettingsStore(context)),
         authSettings = DataStoreSettings(dataStore)
     )
 }

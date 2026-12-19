@@ -1,7 +1,7 @@
 package com.quran.shared.syncv2.types
 
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.syncv2.Field
-import co.touchlab.kermit.Logger
 import com.quran.shared.syncv2.Change
 import com.quran.shared.syncv2.OutgoingMutation
 import com.quran.shared.syncv2.ParentRef
@@ -41,7 +41,7 @@ data class CollectionVerse(val collectionLocalId: Long, val sura: Int, val ayah:
  */
 class CollectionAyahsType(private val database: SyncV2Database, collections: CollectionsType) : SyncType {
     private val queries get() = database.collectionsQueries
-    private val logger = Logger.withTag("SyncV2CollectionAyahs")
+    private val logger = mobileSyncLogger("SyncV2CollectionAyahs")
     override val name = "COLLECTION_AYAH"
     override val parent = ParentRef(COLLECTION, collections)
 
@@ -152,12 +152,12 @@ class CollectionAyahsType(private val database: SyncV2Database, collections: Col
         if (entry.type == "DELETE") return RemoteItem.Deleted(remoteId, entry.timestamp)
         // Unknown bookmark ids are page, surah or juz bookmarks, which mobile doesn't sync.
         val verse = queries.remoteAyahBookmarkGet(bookmarkId).executeAsOneOrNull() ?: run {
-            logger.d { "Skipping membership $remoteId: bookmark $bookmarkId is not a known ayah bookmark" }
+            logger.d { "Skipping membership: unknown ayah bookmark" }
             return null
         }
         // Unknown before the collections of this GET are written; unknown after, it is not in this GET's collections.
         val collection = refs.localId(parent.type, collectionId)
-            ?: return RemoteItem.Unresolved(remoteId, "collection $collectionId is unknown", entry.timestamp)
+            ?: return RemoteItem.Unresolved(remoteId, "unknown collection", entry.timestamp)
         val addedAt = entry.data.epochMillis("clientUpdatedAt") ?: entry.data.epochMillis("clientCreatedAt") ?: entry.timestamp
         return RemoteItem.Upsert(
             remoteId,
@@ -212,7 +212,7 @@ class CollectionAyahsType(private val database: SyncV2Database, collections: Col
                     .drop(1)
             }
             .forEach {
-                logger.i { "Verse ${it.sura}:${it.ayah} has a newer highlight than ${it.name_key}; removing it" }
+                logger.i { "Removing an older highlight" }
                 queries.collectionAyahDelete(it.local_id)
             }
     }

@@ -1,9 +1,9 @@
 package com.quran.shared.pipeline.profile
 
-import co.touchlab.kermit.Logger
 import com.quran.shared.auth.model.FetchedProfile
 import com.quran.shared.auth.model.FetchedProfileWrite
 import com.quran.shared.auth.model.ProfileFetchSession
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.pipeline.sync.SyncAccount
 import com.quran.shared.pipeline.sync.SyncLifecycleGate
 import kotlinx.coroutines.CancellationException
@@ -48,7 +48,7 @@ internal class ProfileRefresher(
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long
 ) : AutoCloseable {
-    private val logger = Logger.withTag("ProfileRefresher")
+    private val logger = mobileSyncLogger("ProfileRefresher")
     private val scope = CoroutineScope(dispatcher + SupervisorJob())
     private val lock = Mutex()
     private var running: RunningFetch? = null
@@ -138,7 +138,7 @@ internal class ProfileRefresher(
             if (failure.isNetworkFailure()) {
                 logger.i { "Could not fetch the profile: ${failure::class.simpleName}" }
             } else {
-                logger.w(failure) { "Could not fetch the profile" }
+                logger.w { "Could not fetch the profile: ${failure::class.simpleName}" }
             }
             throw failure
         } ?: run {

@@ -39,7 +39,7 @@ class SyncViewModel: ObservableObject {
                         self.authState = state
                     }
                 } catch {
-                    print("SyncViewModel: Error observing authState: \(error)")
+                    print("SyncViewModel: Error observing authState: \(type(of: error))")
                 }
             }
             group.addTask { @MainActor [weak self] in
@@ -54,7 +54,7 @@ class SyncViewModel: ObservableObject {
                         self.readingBookmarks = list as [Shared.ReadingBookmark]
                     }
                 } catch {
-                    print("SyncViewModel: Error observing reading bookmarks: \(error)")
+                    print("SyncViewModel: Error observing reading bookmarks: \(type(of: error))")
                 }
             }
             group.addTask { @MainActor [weak self] in
@@ -69,7 +69,7 @@ class SyncViewModel: ObservableObject {
                         self.collectionsWithBookmarks = list as [Shared.CollectionWithAyahBookmarks]
                     }
                 } catch {
-                    print("SyncViewModel: Error observing collections: \(error)")
+                    print("SyncViewModel: Error observing collections: \(type(of: error))")
                 }
             }
             group.addTask { @MainActor [weak self] in
@@ -84,7 +84,7 @@ class SyncViewModel: ObservableObject {
                         self.notes = list as [Shared.Note]
                     }
                 } catch {
-                    print("SyncViewModel: Error observing notes: \(error)")
+                    print("SyncViewModel: Error observing notes: \(type(of: error))")
                 }
             }
             group.addTask { @MainActor [weak self] in
@@ -99,7 +99,7 @@ class SyncViewModel: ObservableObject {
                         self.readingSessions = list as [Shared.ReadingSession]
                     }
                 } catch {
-                    print("SyncViewModel: Error observing reading sessions: \(error)")
+                    print("SyncViewModel: Error observing reading sessions: \(type(of: error))")
                 }
             }
         }
@@ -113,7 +113,7 @@ class SyncViewModel: ObservableObject {
         do {
             try await asyncFunction(for: quranDataService.addCollection(name: name))
         } catch {
-            print("SyncViewModel: Failed to add collection: \(error)")
+            print("SyncViewModel: Failed to add collection: \(type(of: error))")
         }
     }
 
@@ -121,7 +121,7 @@ class SyncViewModel: ObservableObject {
         do {
             try await asyncFunction(for: quranDataService.deleteCollection(id: collectionId))
         } catch {
-            print("SyncViewModel: Failed to delete collection: \(error)")
+            print("SyncViewModel: Failed to delete collection: \(type(of: error))")
         }
     }
 
@@ -137,7 +137,7 @@ class SyncViewModel: ObservableObject {
                 )
             )
         } catch {
-            print("SyncViewModel: Failed to add note: \(error)")
+            print("SyncViewModel: Failed to add note: \(type(of: error))")
         }
     }
 
@@ -145,7 +145,7 @@ class SyncViewModel: ObservableObject {
         do {
             try await asyncFunction(for: quranDataService.deleteNote(id: id))
         } catch {
-            print("SyncViewModel: Failed to delete note: \(error)")
+            print("SyncViewModel: Failed to delete note: \(type(of: error))")
         }
     }
 
@@ -153,7 +153,7 @@ class SyncViewModel: ObservableObject {
         do {
             try await asyncFunction(for: quranDataService.addAyahBookmarkToCollection(collectionId: collectionId, sura: sura, ayah: ayah))
         } catch {
-            print("SyncViewModel: Failed to add random bookmark to collection: \(error)")
+            print("SyncViewModel: Failed to add random bookmark to collection: \(type(of: error))")
         }
     }
 
@@ -172,7 +172,7 @@ class SyncViewModel: ObservableObject {
                 for: quranDataService.setAyahReadingBookmark(slot: slot, sura: sura, ayah: ayah)
             )
         } catch {
-            print("SyncViewModel: Failed to set reading ayah bookmark: \(error)")
+            print("SyncViewModel: Failed to set reading ayah bookmark: \(type(of: error))")
             return nil
         }
     }
@@ -184,7 +184,7 @@ class SyncViewModel: ObservableObject {
         do {
             return try await asyncFunction(for: quranDataService.setPageReadingBookmark(slot: slot, page: page, mushaf: mushaf))
         } catch {
-            print("SyncViewModel: Failed to set reading page bookmark: \(error)")
+            print("SyncViewModel: Failed to set reading page bookmark: \(type(of: error))")
             return nil
         }
     }
@@ -193,7 +193,7 @@ class SyncViewModel: ObservableObject {
         do {
             return try await asyncFunction(for: quranDataService.addReadingSession(sura: sura, ayah: ayah))
         } catch {
-            print("SyncViewModel: Failed to add reading session: \(error)")
+            print("SyncViewModel: Failed to add reading session: \(type(of: error))")
             return nil
         }
     }
@@ -202,7 +202,7 @@ class SyncViewModel: ObservableObject {
         do {
             _ = try await asyncFunction(for: quranDataService.clearReadingBookmark(slot: slot))
         } catch {
-            print("SyncViewModel: Failed to clear reading bookmark: \(error)")
+            print("SyncViewModel: Failed to clear reading bookmark: \(type(of: error))")
         }
     }
 
