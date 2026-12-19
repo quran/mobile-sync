@@ -1,0 +1,240 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.quran",
+    "module": "logging",
+    "version": "0.1.67",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.4"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "co.touchlab",
+          "module": "kermit",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "logging-metadata-0.1.67.jar",
+          "url": "logging-0.1.67.jar",
+          "size": 6007,
+          "sha512": "562f235bc6861dad1204198679304277534bdb076614f95aab2041c67349a066b7fe22b77e072995bd86325fc7abcdb5993b2ac61382865049249b3502bf1af6",
+          "sha256": "068d68de8eabf3ff501c222cffc32dce82a2a28dc74e41615e5daac1ef88bd46",
+          "sha1": "a2ab705f96654498abab7187779dd231f2345e6e",
+          "md5": "b68cf656a8fc476de97c849f47f16c0f"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "logging-kotlin-0.1.67-sources.jar",
+          "url": "logging-0.1.67-sources.jar",
+          "size": 12030,
+          "sha512": "6069fe6b555518dca645d57ef957870a333c60c5d911b60b91047e4ae3f678f8484b4be52b0842a4b728f6cc346767f1cd7799edcfc86f46bd437bb37d85e67a",
+          "sha256": "fec1541ed97e247b8ba7b7fa91bf29ffc27f1b214c66af1488420ebf1412eb1c",
+          "sha1": "8721e84c8670e5cf768db0a081928f7b68dc9d70",
+          "md5": "1b495443db9e0ffc00fe73a8ed9b2648"
+        }
+      ]
+    },
+    {
+      "name": "iosArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../logging-iosarm64/0.1.67/logging-iosarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-iosarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../logging-iosarm64/0.1.67/logging-iosarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-iosarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../logging-iosarm64/0.1.67/logging-iosarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-iosarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../logging-iossimulatorarm64/0.1.67/logging-iossimulatorarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-iossimulatorarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../logging-iossimulatorarm64/0.1.67/logging-iossimulatorarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-iossimulatorarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../logging-iossimulatorarm64/0.1.67/logging-iossimulatorarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-iossimulatorarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../logging-jvm/0.1.67/logging-jvm-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-jvm",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../logging-jvm/0.1.67/logging-jvm-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-jvm",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../logging-jvm/0.1.67/logging-jvm-0.1.67.module",
+        "group": "com.quran",
+        "module": "logging-jvm",
+        "version": "0.1.67"
+      }
+    }
+  ]
+}

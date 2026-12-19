@@ -1,0 +1,311 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.quran",
+    "module": "syncengine",
+    "version": "0.1.67",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.4"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-serialization-json",
+          "version": {
+            "requires": "1.13.0"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-core",
+          "version": {
+            "requires": "3.6.2"
+          }
+        },
+        {
+          "group": "app.cash.sqldelight",
+          "module": "runtime",
+          "version": {
+            "requires": "2.4.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "logging",
+          "version": {
+            "requires": "0.1.67"
+          }
+        },
+        {
+          "group": "com.quran",
+          "module": "mutations-definitions",
+          "version": {
+            "requires": "0.1.67"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "syncengine-metadata-0.1.67.jar",
+          "url": "syncengine-0.1.67.jar",
+          "size": 48060,
+          "sha512": "4c8e2ab19ce96b54ddeb8157687be65e36b7c0fdc0b45a6df331666ba2731211bd9f07c2dca56e4e47032819c512123d09c0ce03480a550359fd2e16709a8ddd",
+          "sha256": "7a9edfa5ade2f40f9c0e0d312a995bc9b0135a701a1fb63cdbdf60786540859d",
+          "sha1": "90d0829a4f0abe3afae299f52ebfdec22467ebe5",
+          "md5": "8bb043ee49e3b87e9e6fcd25ed49d3f4"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "syncengine-kotlin-0.1.67-sources.jar",
+          "url": "syncengine-0.1.67-sources.jar",
+          "size": 78343,
+          "sha512": "faf3230e7a999b3173226a76de1175c8959972f0d2e6941fc181d75137e6351f190e28343ad8ae610ab13c82415f79e3974baa6d8f277d273c3737d2d28c0388",
+          "sha256": "e141766d61d620ea1b53f09774b2438eeebed2b076e8be4a743f0f22d86f33f7",
+          "sha1": "693516fbdfc2d5cc4c717c44a9880889e2e7136f",
+          "md5": "fef803997359f7a593e5b430778fe7dc"
+        }
+      ]
+    },
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../syncengine-android/0.1.67/syncengine-android-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-android",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../syncengine-android/0.1.67/syncengine-android-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-android",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../syncengine-android/0.1.67/syncengine-android-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-android",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../syncengine-iosarm64/0.1.67/syncengine-iosarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-iosarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../syncengine-iosarm64/0.1.67/syncengine-iosarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-iosarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../syncengine-iosarm64/0.1.67/syncengine-iosarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-iosarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../syncengine-iossimulatorarm64/0.1.67/syncengine-iossimulatorarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-iossimulatorarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../syncengine-iossimulatorarm64/0.1.67/syncengine-iossimulatorarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-iossimulatorarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../syncengine-iossimulatorarm64/0.1.67/syncengine-iossimulatorarm64-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-iossimulatorarm64",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../syncengine-jvm/0.1.67/syncengine-jvm-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-jvm",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../syncengine-jvm/0.1.67/syncengine-jvm-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-jvm",
+        "version": "0.1.67"
+      }
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../syncengine-jvm/0.1.67/syncengine-jvm-0.1.67.module",
+        "group": "com.quran",
+        "module": "syncengine-jvm",
+        "version": "0.1.67"
+      }
+    }
+  ]
+}
