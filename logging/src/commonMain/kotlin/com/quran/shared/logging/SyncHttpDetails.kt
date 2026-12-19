@@ -49,7 +49,7 @@ internal fun HttpRequestBuilder.syncRequestDetails(route: String): String {
 
 internal suspend fun DiagnosticLogWriter.logSyncResponse(tag: String, route: String, response: HttpResponse) {
     val url = response.request.url
-    val redaction = DiagnosticRedaction(url, response.request.headers, response.headers)
+    val redaction = DiagnosticRedaction(url, response.request.headers, responseHeaders = response.headers)
     val label = url.label(response.request.method, route)
     val prefix = "<-- ${response.status.value} $label${response.headers.diagnosticHeaders(redaction)}"
     val profile = route == PROFILE

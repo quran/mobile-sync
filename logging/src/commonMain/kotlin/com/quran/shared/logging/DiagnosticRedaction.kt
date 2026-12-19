@@ -13,7 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlin.io.encoding.Base64
 
 private const val REDACTED = "[redacted]"
-private const val MIN_COOKIE_MATCH_LENGTH = 8
+private const val MIN_SECRET_MATCH_LENGTH = 8
 private const val MAX_DEPTH = 64
 private const val PREVIEW_BYTES = 64 * 1_024
 private const val TRUNCATION = " ...[truncated]... "
@@ -41,12 +41,14 @@ internal fun String.isCredentialHeader(): Boolean {
     return sensitiveHeaderSuffixes.any { name.endsWith(it) }
 }
 
-// Short preferences such as lang=en would otherwise mask unrelated keys and whole notes.
-// The Cookie and Set-Cookie headers themselves are always excluded.
-private fun MutableSet<String>.addCookieValue(pair: String) {
-    val value = pair.substringAfter('=', "").trim().removeSurrounding("\"")
-    if (value.length >= MIN_COOKIE_MATCH_LENGTH) add(value)
+// Short values such as lang=en or a CORS flag's true would otherwise mask unrelated keys, every
+// matching boolean and whole notes. Credential headers themselves are always excluded.
+private fun MutableSet<String>.addSecret(value: String) {
+    if (value.length >= MIN_SECRET_MATCH_LENGTH) add(value)
 }
+
+private fun MutableSet<String>.addCookieValue(pair: String) =
+    addSecret(pair.substringAfter('=', "").trim().removeSurrounding("\""))
 
 // Keep ordinary links in sync payloads and gateway HTML. OAuth, profiles and exceptions
 // may contain private callback URLs, so those also exclude URLs without recognizable secrets.
@@ -54,42 +56,43 @@ private val sensitiveText = Regex(
     """(?i)\b(bearer|basic)\s+|(?:token(?:[_-]?hint)?|password|secret|authorization|cookie|verifier|api[_-]?key|client[_-]?id)[\\"'\s]*[:=]|[?&](?:code|state|signature|sig|x-amz-signature)=|\beyJ[\w-]+\."""
 )
 
-/** Scoped to one call. Never retain request credentials on a logger or in a recording. */
+/**
+ * Scoped to one call. Never retain request credentials on a logger or in a recording.
+ *
+ * Echo checks use what the call sent, plus cookies the server set. Other response headers are
+ * not secrets we hold, and a name like Access-Control-Allow-Credentials would otherwise turn `true`
+ * into a credential.
+ */
 internal class DiagnosticRedaction(
     url: Url? = null,
-    vararg headers: StringValues,
+    requestHeaders: StringValues? = null,
+    responseHeaders: StringValues? = null,
     form: StringValues? = null
 ) {
     private val credentials = buildSet {
-        url?.user?.let(::add)
-        url?.password?.let(::add)
-        url?.parameters?.forEach { name, values -> if (name !in syncParameters) addAll(values) }
+        url?.user?.let(::addSecret)
+        url?.password?.let(::addSecret)
+        url?.parameters?.forEach { name, values -> if (name !in syncParameters) values.forEach(::addSecret) }
         form?.forEach { name, values ->
-            if (name.isCredentialField() || name == "code" || name == "state") addAll(values)
+            if (name.isCredentialField() || name == "code" || name == "state") values.forEach(::addSecret)
         }
-        for (values in headers) {
-            values.forEach { name, entries ->
-                if (!name.isCredentialHeader()) return@forEach
-                for (header in entries) {
-                    if (name.equals(HttpHeaders.Cookie, ignoreCase = true)) {
-                        header.split(';').forEach { addCookieValue(it) }
-                        continue
-                    }
-                    if (name.equals(HttpHeaders.SetCookie, ignoreCase = true)) {
-                        addCookieValue(header.substringBefore(';'))
-                        continue
-                    }
-                    val value = header.substringAfter(' ').trim()
-                    add(value)
-                    if (header.startsWith("Basic ", ignoreCase = true)) {
-                        val decoded = runCatching { Base64.decode(value).decodeToString() }.getOrNull()
-                        decoded?.substringBefore(':', "")?.let(::add)
-                        decoded?.substringAfter(':', "")?.let(::add)
-                    }
+        requestHeaders?.forEach { name, entries ->
+            if (!name.isCredentialHeader()) return@forEach
+            for (header in entries) {
+                if (name.equals(HttpHeaders.Cookie, ignoreCase = true)) {
+                    header.split(';').forEach { addCookieValue(it) }
+                    continue
+                }
+                val value = header.substringAfter(' ').trim()
+                addSecret(value)
+                if (header.startsWith("Basic ", ignoreCase = true)) {
+                    val decoded = runCatching { Base64.decode(value).decodeToString() }.getOrNull()
+                    decoded?.substringBefore(':', "")?.let(::addSecret)
+                    decoded?.substringAfter(':', "")?.let(::addSecret)
                 }
             }
         }
-        remove("")
+        responseHeaders?.getAll(HttpHeaders.SetCookie)?.forEach { addCookieValue(it.substringBefore(';')) }
     }
 
     fun text(value: String): String = if ("://" in value) REDACTED else syncText(value)

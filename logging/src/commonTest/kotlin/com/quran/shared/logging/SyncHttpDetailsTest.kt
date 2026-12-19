@@ -174,6 +174,22 @@ class SyncHttpDetailsTest {
     }
 
     @Test
+    fun `short or response only credential headers leave booleans and note text intact`() = runTest {
+        val text = """{"success":true,"data":{"mutations":[
+            {"resource":"NOTE","data":{"body":"that is untrue","saveToQR":true}},
+            {"resource":"COLLECTION","data":{"name":"one","isPrivate":true}}],"lastMutationAt":1,"hasMore":false}}"""
+        val client = syncClient {
+            respond(text, HttpStatusCode.OK, headersOf(HttpHeaders.AccessControlAllowCredentials to listOf("true")))
+        }
+        MobileSyncLogging.configure(sink, DEBUG, FULL)
+        client.get("https://example.org/v1/sync") { header("X-Api-Key", "one") }
+        client.close()
+
+        val line = entries.last()
+        assertEquals(Json.parseToJsonElement(text), Json.parseToJsonElement(line.substring(line.indexOf('{'))))
+    }
+
+    @Test
     fun `masking multiple credential bearing keys preserves every JSON member`() {
         val redaction = DiagnosticRedaction(null, headersOf("x-auth-token", "private-token"))
         val body = Json.parseToJsonElement(

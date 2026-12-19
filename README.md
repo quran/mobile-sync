@@ -201,8 +201,9 @@ Cancellation still propagates.
 
 The SDK excludes authentication headers, cookie headers and arbitrary query parameters. It masks known
 credential fields such as `access_token`, `id_token`, `refresh_token`, `client_secret` and `password`
-throughout sync JSON and filters text that echoes known request credentials. Only cookie values
-of eight characters or more are matched inside other text, so short preferences such as `lang=en`
+throughout sync JSON and filters text that echoes credentials the request sent or cookies the
+server set. Values of other response headers are not matched. Only values of eight characters
+or more are matched inside other text, so short values such as `lang=en` or a CORS flag's `true`
 leave unrelated fields and notes intact. For OAuth errors, the SDK applies the same credential
 and URL checks to the original text and a copy decoded once as form data. It masks fields with
 invalid percent escapes.

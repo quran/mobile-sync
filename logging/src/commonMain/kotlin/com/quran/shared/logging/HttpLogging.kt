@@ -98,7 +98,7 @@ private suspend fun HttpClientCall.oauthError(label: String): String? {
     val body = Json.parseToJsonElement(response.bodyAsText()) as? JsonObject ?: return null
     val code = (body["error"] as? JsonPrimitive)?.takeIf { it.isString } ?: return null
     val form = (request.content as? FormDataContent)?.formData
-    val redaction = DiagnosticRedaction(request.url, request.headers, response.headers, form = form)
+    val redaction = DiagnosticRedaction(request.url, request.headers, responseHeaders = response.headers, form = form)
     val error = buildJsonObject {
         put("error", redaction.oauthText(code.content))
         val description = body["error_description"] as? JsonPrimitive
