@@ -1,6 +1,6 @@
 package com.quran.shared.pipeline.sync
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.pipeline.SyncNowResult
 import com.quran.shared.pipeline.SyncRun
 import kotlinx.coroutines.CancellationException
@@ -152,7 +152,7 @@ internal class SyncScheduler(
     /** A uniform sample in `0 until 1` for each attempt's jitter; tests pass a fixed one. */
     private val random: () -> Double = { Random.nextDouble() }
 ) {
-    private val logger = Logger.withTag("SyncScheduler")
+    private val logger = mobileSyncLogger("SyncScheduler")
     private val scope = CoroutineScope(dispatcher + SupervisorJob())
     private val commands = Channel<Command>(Channel.UNLIMITED)
 
@@ -316,7 +316,7 @@ internal class SyncScheduler(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (e: Exception) {
-                logger.e(e) { "A sync attempt failed unexpectedly" }
+                logger.e { "A sync attempt failed unexpectedly (${e::class.simpleName})" }
             } finally {
                 // An attempt that threw mustn't leave a caller waiting.
                 waiters.report(SyncNowResult.Unavailable)

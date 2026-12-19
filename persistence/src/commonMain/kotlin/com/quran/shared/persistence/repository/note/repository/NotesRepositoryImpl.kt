@@ -1,8 +1,8 @@
 package com.quran.shared.persistence.repository.note.repository
 
 import app.cash.sqldelight.coroutines.asFlow
-import co.touchlab.kermit.Logger
 import com.quran.shared.di.AppScope
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.persistence.TextLengthField
 import com.quran.shared.persistence.model.Note
@@ -33,7 +33,7 @@ class NotesRepositoryImpl(
     private val database: SyncV2Database
 ) : NotesRepository {
 
-    private val logger = Logger.withTag("NotesRepository")
+    private val logger = mobileSyncLogger("NotesRepository")
     private val store = NoteStore(database)
 
     override suspend fun getAllNotes(): List<Note> = withContext(Dispatchers.IO) {
@@ -56,7 +56,7 @@ class NotesRepositoryImpl(
         endAyah: Int,
         timestamp: PlatformDateTime
     ): Note {
-        logger.i { "Adding note for range=$startSura:$startAyah-$endSura:$endAyah" }
+        logger.i { "Adding note" }
         requireServerTextLength(TextLengthField.NOTE_BODY, body)
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
@@ -70,7 +70,7 @@ class NotesRepositoryImpl(
     override suspend fun updateNote(id: String, body: String): Note = updateNote(id, body, currentPlatformDateTime())
 
     override suspend fun updateNote(id: String, body: String, timestamp: PlatformDateTime): Note {
-        logger.i { "Updating note id=$id" }
+        logger.i { "Updating note" }
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
@@ -86,7 +86,7 @@ class NotesRepositoryImpl(
     }
 
     override suspend fun deleteNote(id: String): Boolean {
-        logger.i { "Deleting note id=$id" }
+        logger.i { "Deleting note" }
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
                 val note = id.toLongOrNull()?.let(store::get) ?: return@transactionWithResult false

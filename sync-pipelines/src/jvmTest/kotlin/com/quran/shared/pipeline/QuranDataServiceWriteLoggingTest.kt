@@ -1,9 +1,9 @@
 package com.quran.shared.pipeline
 
-import co.touchlab.kermit.LogWriter
-import co.touchlab.kermit.Logger
-import co.touchlab.kermit.Severity
 import com.quran.shared.auth.service.AuthService
+import com.quran.shared.logging.MobileSyncLogDetail
+import com.quran.shared.logging.MobileSyncLogSeverity
+import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.MobileSyncDatabase
 import com.quran.shared.persistence.TextLengthLimitException
@@ -30,17 +30,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class QuranDataServiceWriteLoggingTest {
-    private data class Entry(val severity: Severity, val message: String, val throwable: Throwable?)
+    private data class Entry(val severity: MobileSyncLogSeverity, val message: String)
 
     private val entries = mutableListOf<Entry>()
-    private val writer = object : LogWriter() {
-        override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
-            synchronized(entries) { entries += Entry(severity, message, throwable) }
-        }
-    }
     private val dispatcher = StandardTestDispatcher()
     private val syncClient = ImportSyncClientSpy()
     private lateinit var database: MobileSyncDatabase
@@ -49,7 +44,10 @@ class QuranDataServiceWriteLoggingTest {
 
     @BeforeTest
     fun setUp() {
-        Logger.addLogWriter(writer)
+        MobileSyncLogging.configure(
+            sink = { severity, _, message -> synchronized(entries) { entries += Entry(severity, message) } },
+            minSeverity = MobileSyncLogSeverity.DEBUG
+        )
         Dispatchers.setMain(dispatcher)
         database = inMemoryMobileSyncDatabase()
         val synced = database.synced
@@ -79,7 +77,7 @@ class QuranDataServiceWriteLoggingTest {
 
     @AfterTest
     fun tearDown() {
-        Logger.setLogWriters(Logger.config.logWriterList - writer)
+        MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
         runTest(dispatcher) {
             service.clearAndJoin()
             authService.clearAndJoin()
@@ -93,7 +91,7 @@ class QuranDataServiceWriteLoggingTest {
         assertFailsWith<TextLengthLimitException> { service.addNote("Zq9x", 2, 255, 2, 255) }
 
         val entry = failure("Failed to add note")
-        assertEquals(Entry(Severity.Info, "Failed to add note: TextLengthLimitException", null), entry)
+        assertEquals(Entry(MobileSyncLogSeverity.INFO, "Failed to add note: TextLengthLimitException"), entry)
         assertFalse(logged().any { "Zq9x" in it.message })
     }
 
@@ -105,8 +103,8 @@ class QuranDataServiceWriteLoggingTest {
         assertFailsWith<DuplicateCollectionNameException> { service.updateCollection(other.id, "tafsir") }
 
         val entry = failure("Failed to update collection")
-        assertEquals(Severity.Info, entry.severity)
-        assertNull(entry.throwable)
+        assertEquals(MobileSyncLogSeverity.INFO, entry.severity)
+        assertFalse(logged().any { "Tafsir" in it.message || "tafsir" in it.message })
     }
 
     @Test
@@ -119,21 +117,32 @@ class QuranDataServiceWriteLoggingTest {
 
         assertEquals("Tafsir", error.name)
         val entry = failure("Failed to add collection")
-        assertEquals(Severity.Info, entry.severity)
-        assertNull(entry.throwable)
+        assertEquals(MobileSyncLogSeverity.INFO, entry.severity)
+        assertFalse(logged().any { "Tafsir" in it.message || "tafsir" in it.message })
         assertEquals(syncsAfterFirstAdd, syncClient.localDataUpdatedCount)
         val names = service.collectionsWithBookmarks.first().map { it.collection }.filterNot { it.isDefault }.map { it.name }
         assertEquals(listOf("Tafsir"), names)
     }
 
     @Test
-    fun `a write the database fails logs at error with the throwable`() = runTest(dispatcher) {
+    fun `a failed database write adds a stack trace only in full debug`() = runTest(dispatcher) {
         service.awaitInitialization()
         database.driver.close()
 
         val thrown = assertFailsWith<Exception> { service.addNote("A reflection on mercy", 2, 255, 2, 255) }
 
-        assertEquals(Entry(Severity.Error, "Failed to add note", thrown), failure("Failed to add note"))
+        assertEquals(Entry(MobileSyncLogSeverity.ERROR, "Failed to add note: ${thrown::class.simpleName}"), failure("Failed to add note"))
+        assertFalse(logged().any { it.message.startsWith("${thrown::class.simpleName}:") })
+
+        MobileSyncLogging.configure(
+            sink = { severity, _, message -> synchronized(entries) { entries += Entry(severity, message) } },
+            minSeverity = MobileSyncLogSeverity.DEBUG,
+            detail = MobileSyncLogDetail.FULL
+        )
+        val again = assertFailsWith<Exception> { service.addNote("A reflection on mercy", 2, 255, 2, 255) }
+        assertEquals(thrown::class, again::class)
+        val trace = logged().single { it.severity == MobileSyncLogSeverity.DEBUG && it.message.startsWith("${again::class.simpleName}:") }
+        assertTrue(again.stackTrace.first().toString() in trace.message, trace.message)
     }
 
     private fun logged(): List<Entry> = synchronized(entries) { entries.toList() }

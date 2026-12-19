@@ -39,7 +39,7 @@ kotlin {
             // State is a JsonObject, and SyncApi takes a Ktor HttpClient: both are part of the public API.
             api(libs.kotlinx.serialization.json)
             api(libs.ktor.client.core)
-            implementation(libs.kermit)
+            implementation(projects.logging)
             implementation(projects.mutationsDefinitions)
         }
 

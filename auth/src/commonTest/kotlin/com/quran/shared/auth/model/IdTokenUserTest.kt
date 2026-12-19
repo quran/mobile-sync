@@ -169,7 +169,7 @@ class IdTokenUserTest {
         )
 
         val rejection = assertIs<IdTokenUser.Rejected>(parseIdTokenUser(otherClient, authConfig))
-        assertTrue("other-client" in rejection.reason, rejection.reason)
+        assertTrue("other-client" !in rejection.reason, rejection.reason)
         assertIs<IdTokenUser.Rejected>(parseIdTokenUser(noAudience, authConfig))
     }
 
@@ -180,5 +180,6 @@ class IdTokenUserTest {
         val rejection = assertIs<IdTokenUser.Rejected>(parseIdTokenUser(idToken, authConfig))
 
         assertTrue(idToken !in rejection.reason && idToken.split(".")[1] !in rejection.reason, rejection.reason)
+        assertTrue("accounts.example.com" !in rejection.reason, rejection.reason)
     }
 }

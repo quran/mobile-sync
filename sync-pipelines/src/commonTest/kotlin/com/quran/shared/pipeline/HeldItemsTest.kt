@@ -1,8 +1,7 @@
 package com.quran.shared.pipeline
 
-import co.touchlab.kermit.LogWriter
-import co.touchlab.kermit.Logger
-import co.touchlab.kermit.Severity
+import com.quran.shared.logging.MobileSyncLogSeverity
+import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.syncv2.HeldItem
 import com.quran.shared.syncv2.SyncEngineV2
@@ -252,12 +251,10 @@ class HeldItemsTest {
         val short = notes.addNote("12345", listOf(NoteRange(1, 1, 1, 1)), 0)
         hold("NOTE", short, "BODY_LENGTH")
         val warnings = Channel<String>(Channel.UNLIMITED)
-        val writer = object : LogWriter() {
-            override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
-                if (tag == "HeldItems") warnings.trySend("$message ${throwable ?: ""}")
-            }
-        }
-        Logger.addLogWriter(writer)
+        MobileSyncLogging.configure(
+            sink = { _, tag, message -> if (tag == "HeldItems") warnings.trySend(message) },
+            minSeverity = MobileSyncLogSeverity.DEBUG
+        )
         val values = Channel<List<HeldSyncItem>>(Channel.UNLIMITED)
         val collector = launch(Dispatchers.Default) { held.flow.collect { values.send(it) } }
         suspend fun <T> next(channel: Channel<T>) = withContext(Dispatchers.Default) { withTimeout(5_000) { channel.receive() } }
@@ -273,7 +270,7 @@ class HeldItemsTest {
             assertNull(uncaught.tryReceive().getOrNull())
         } finally {
             collector.cancel()
-            Logger.setLogWriters(Logger.config.logWriterList - writer)
+            MobileSyncLogging.configure({ _, _, _ -> }, MobileSyncLogSeverity.VERBOSE)
         }
     }
 

@@ -116,7 +116,8 @@ class OidcAuthRepositoryIdTokenRefreshTest {
 
             assertSessionEnded(repository)
         }
-        assertTrue(logs.none { (_, message) -> "opaque-id-token" in message }, "token strings are never logged: $logs")
+        val secrets = listOf("opaque-id-token", "other-client", "accounts.example.com")
+        assertTrue(logs.none { (_, message) -> secrets.any { it in message } }, "Leaked token or claims: $logs")
     }
 
     @Test

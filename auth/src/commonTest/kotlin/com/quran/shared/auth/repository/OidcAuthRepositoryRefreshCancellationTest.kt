@@ -53,7 +53,7 @@ class OidcAuthRepositoryRefreshCancellationTest {
             logWriterList = listOf(
                 object : LogWriter() {
                     override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
-                        entries += Entry(severity, message)
+                        entries += Entry(severity, message + (throwable?.stackTraceToString() ?: ""))
                     }
                 }
             )
@@ -128,7 +128,9 @@ class OidcAuthRepositoryRefreshCancellationTest {
         assertFalse(repository.isLoggedIn())
         assertNull(tokenStore.getRefreshToken())
         assertNull(repository.getCurrentUser())
-        val failure = entries.single { it.message == "Token refresh failed, clearing session" }
+        val failure = entries.single { it.message.startsWith("Token refresh failed, clearing session") }
+        assertFalse(failure.message.contains("revoked"))
+        assertFalse(failure.message.contains("invalid_grant"))
         assertEquals(Severity.Error, failure.severity)
     }
 

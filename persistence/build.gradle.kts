@@ -38,7 +38,7 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.sqldelight.extensions)
-            implementation(libs.kermit)
+            implementation(projects.logging)
             implementation(libs.kotlinx.datetime)
             implementation(libs.sha2)
             api(projects.mutationsDefinitions)

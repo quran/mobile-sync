@@ -1,6 +1,6 @@
 package com.quran.shared.syncv2.types
 
-import co.touchlab.kermit.Logger
+import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.syncv2.Change
 import com.quran.shared.syncv2.Field
@@ -116,7 +116,7 @@ class ReadingBookmarksRepository(private val database: SyncV2Database) {
  */
 class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
     private val queries get() = database.readingBookmarksQueries
-    private val logger = Logger.withTag("SyncV2ReadingBookmarks")
+    private val logger = mobileSyncLogger("SyncV2ReadingBookmarks")
     override val name = "READING_BOOKMARK"
     override val ignoredFields = setOf(CREATED_AT.name, UPDATED_AT.name)
 
@@ -168,7 +168,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         if (entry.type == "DELETE") return RemoteItem.Deleted(id, entry.timestamp)
         val data = entry.data
         val slot = data.int("slot")?.takeIf { it in SLOTS } ?: run {
-            logger.d { "Skipping reading bookmark $id: no slot in ${data.keys}" }
+            logger.d { "Skipping reading bookmark: missing or invalid slot" }
             return null
         }
         val type = data.string("type")
@@ -176,7 +176,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
             val key = data.int("key")
             val verse = data.int("verseNumber")
             if (type !in TYPES || key == null || (type == AYAH) != (verse != null)) {
-                return RemoteItem.Unresolved(id, "unsupported location $type $key $verse", entry.timestamp)
+                return RemoteItem.Unresolved(id, "unsupported location", entry.timestamp)
             }
             ReadingLocation.fromServer(type, key, verse, data.int("mushafId"), data.string("group"))
         }
