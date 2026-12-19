@@ -7,16 +7,20 @@ import com.quran.shared.logging.MobileSyncLogSeverity.INFO
 import com.quran.shared.logging.MobileSyncLogSeverity.VERBOSE
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.utils.HttpRequestIsReadyForSending
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
@@ -37,6 +41,9 @@ import kotlin.test.assertTrue
 class SyncHttpDetailsTest {
     private val entries = mutableListOf<String>()
     private val sink = MobileSyncLogSink { severity, tag, message -> entries += "$severity $tag $message" }
+
+    private fun syncClient(baseUrl: String = "https://example.org", handler: MockRequestHandler) =
+        HttpClient(MockEngine(handler)) { installHttpLogging("SyncHttp", syncBaseUrl = baseUrl) }
 
     @AfterTest
     fun reset() {
@@ -67,7 +74,7 @@ class SyncHttpDetailsTest {
                 "X-Token" to listOf("secret-response")
             ))
         }) {
-            installHttpLogging("SyncHttp")
+            installHttpLogging("SyncHttp", syncBaseUrl = "https://example.org/secret-prefix")
             defaultRequest { header("X-Client-Version", "build-42") }
         }
 
@@ -84,11 +91,9 @@ class SyncHttpDetailsTest {
                     header("X-Api-Key", "secret-key")
                     contentType(ContentType.Application.Json)
                     setBody(sent)
-                    logSyncRequest(Json.parseToJsonElement(sent).jsonObject, client)
                 }
                 val text = response.bodyAsText()
                 assertEquals(received, text)
-                response.logSyncResponse(Json.parseToJsonElement(text).jsonObject)
                 assertFalse(entries.any { "secret-" in it }, entries.toString())
                 val details = entries.filter { it.startsWith("DEBUG ") }
                 if (detail == FULL && level != INFO) {
@@ -113,12 +118,11 @@ class SyncHttpDetailsTest {
             """{"resource":"NOTE","data":{"body":"$note","color":"blue","refreshToken":"unreviewed"}}"""
         }
         val text = """{"data":{"lastMutationAt":42,"hasMore":true,"mutations":[$mutations]}}"""
-        val client = HttpClient(MockEngine { respond(text) })
+        val client = syncClient { respond(text) }
         MobileSyncLogging.configure(sink, DEBUG, FULL)
-        val response = client.get("https://example.org/v1/sync?page=2") { logSyncRequest() }
-        response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()).jsonObject)
+        assertEquals(text, client.get("https://example.org/v1/sync?page=2").bodyAsText())
 
-        val lines = entries.filter { "<--" in it }
+        val lines = entries.filter { "DEBUG SyncHttp <--" in it }
         assertEquals(4, lines.size)
         assertTrue(lines.all { "page=2" in it && "unreviewed" !in it })
         assertTrue(lines.first().endsWith("""{"data":{"lastMutationAt":42,"hasMore":true}}"""))
@@ -137,10 +141,9 @@ class SyncHttpDetailsTest {
             {"resource":"NOTE","data":{"body":123,"ranges":[{"start":2},false,null],"key":"new-key"}},
             42,null
         ],"future":true}}"""
-        val client = HttpClient(MockEngine { respond(text) })
+        val client = syncClient { respond(text) }
         MobileSyncLogging.configure(sink, DEBUG, FULL)
-        val response = client.get("https://example.org/v1/sync") { logSyncRequest() }
-        response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()))
+        client.get("https://example.org/v1/sync")
 
         val line = entries.last()
         assertEquals(
@@ -153,17 +156,15 @@ class SyncHttpDetailsTest {
     fun `short cookies leave note text and sync fields intact while opaque cookies stay private`() = runTest {
         val text = """{"data":{"mutations":[{"resource":"NOTE","data":{"body":"When a note is sent"}}],
             "lastMutationAt":1,"hasMore":true,"echo":"echo private-cookie"}}"""
-        val client = HttpClient(MockEngine {
+        val client = syncClient {
             respond(text, HttpStatusCode.OK, headersOf(
                 HttpHeaders.SetCookie to listOf("lang=en; Path=/", "ab_group=a", "session=private-cookie; Secure")
             ))
-        })
-        MobileSyncLogging.configure(sink, DEBUG, FULL)
-        val response = client.get("https://example.org/v1/sync") {
-            header(HttpHeaders.Cookie, "region=us; experiment=t")
-            logSyncRequest()
         }
-        response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()))
+        MobileSyncLogging.configure(sink, DEBUG, FULL)
+        client.get("https://example.org/v1/sync") {
+            header(HttpHeaders.Cookie, "region=us; experiment=t")
+        }
         client.close()
 
         assertFalse(entries.any { "cookie" in it.lowercase() })
@@ -189,7 +190,7 @@ class SyncHttpDetailsTest {
     fun `only full records server errors gateway IDs and diagnostic headers`() = runTest {
         val text = """{"requestId":"gateway-1","details":{"error":{"code":"FutureCode","message":"bad range",
             "details":{"mutationIndex":0,"more":[{"apiKey":"secret-1"}],"echo":"secret-2"}}}}"""
-        val client = HttpClient(MockEngine {
+        val client = syncClient {
             respond(text, HttpStatusCode(422, "secret-status"), headersOf(
                 "x-amzn-requestid" to listOf("aws-123"),
                 "x-request-id" to listOf("proxy-456"),
@@ -206,11 +207,11 @@ class SyncHttpDetailsTest {
                 "Set-Cookie" to listOf("auth=secret-cookie"),
                 "X-Trace" to listOf("echo secret-cookie")
             ))
-        }) { installHttpLogging("SyncHttp") }
+        }
         for (detail in MobileSyncLogDetail.entries) {
             entries.clear()
             MobileSyncLogging.configure(sink, DEBUG, detail)
-            val response = client.get("https://example.org/v1/sync") {
+            client.get("https://example.org/v1/sync") {
                 header("x-auth-token", "secret-2")
                 header("X-Device-Platform", "test-ios")
                 header("Referer", "/return?next=secret-path")
@@ -218,9 +219,7 @@ class SyncHttpDetailsTest {
                 header("X-Forwarded-Authorization", "secret-forwarded")
                 header("Cookie", "session=secret-session")
                 header("X-Request-Trace", "echo secret-session")
-                logSyncRequest()
             }
-            response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()))
             val log = entries.joinToString()
             assertFalse("secret" in log, log)
             for (field in listOf(
@@ -245,15 +244,13 @@ class SyncHttpDetailsTest {
         suspend fun record(body: String, profile: Boolean = false): String {
             entries.clear()
             val route = if (profile) "users/profile" else "sync"
-            val client = HttpClient(MockEngine { respond(body, if (profile) HttpStatusCode.OK else HttpStatusCode.Unauthorized) })
-            val response = client.get("https://example.org/v1/$route") {
+            val client = syncClient { respond(body, if (profile) HttpStatusCode.OK else HttpStatusCode.Unauthorized) }
+            client.get("https://example.org/v1/$route") {
                 header("x-auth-token", "private-token")
-                logSyncRequest()
             }
-            response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()))
             client.close()
             assertFalse(entries.any { "private-" in it })
-            return entries.single { "<--" in it }
+            return entries.single { "DEBUG SyncHttp <--" in it }
         }
 
         assertTrue("[redacted]" in record("private-token"))
@@ -272,24 +269,23 @@ class SyncHttpDetailsTest {
     fun `invalid JSON includes a bounded filtered preview only in full`() = runTest {
         val html = """<html><a href="https://example.org">Bad gateway</a>""" + "x".repeat(4_096) + "tail"
         val large = "<html>Bad gateway" + "ن".repeat(20_000) + "omitted" + "😀".repeat(10_000) + "tail"
-        val overlapping = "<html>".padEnd(32_768 - "private-toke".length, 'x') + "private-token" + "x".repeat(50_000)
+        // Include whitespace so the parser cannot accept the whole page as one unquoted primitive.
+        val overlapping = "<html> ".padEnd(32_768 - "private-toke".length, 'x') + "private-token" + "x".repeat(50_000)
         val tailSize = 32_768 - " ...[truncated]... ".length
-        val overlappingTail = "x".repeat(50_000) + "private-token" + "y".repeat(tailSize - 5)
+        val overlappingTail = "<html> " + "x".repeat(50_000) + "private-token" + "y".repeat(tailSize - 5)
         for (body in listOf(
             html, large, overlapping, overlappingTail, "echo private-token", """{"access_token":"private-value""",
             """{"id_token_hint":"private-value""", """{"message":"{\"password\":\"private-value\"}"""
         )) {
-            val client = HttpClient(MockEngine {
+            val client = syncClient {
                 respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html; charset=utf-8"))
-            })
+            }
             for (detail in MobileSyncLogDetail.entries) {
                 entries.clear()
                 MobileSyncLogging.configure(sink, DEBUG, detail)
-                val response = client.get("https://example.org/v1/sync") {
+                client.get("https://example.org/v1/sync") {
                     header("x-auth-token", "private-token")
-                    logSyncRequest()
                 }
-                response.logSyncResponse(malformedText = response.bodyAsText())
                 val log = entries.joinToString()
                 assertEquals(detail == FULL, "Content-Type=text/html" in log)
                 assertFalse("private-" in log)
@@ -318,10 +314,14 @@ class SyncHttpDetailsTest {
         val client = HttpClient(MockEngine { request ->
             assertEquals("https://sync.example.org/auth/v1/sync", request.url.toString())
             respond("{}")
-        }) { defaultRequest { url("https://sync.example.org") } }
+        }) {
+            installHttpLogging("SyncHttp", syncBaseUrl = "https://sync.example.org/auth")
+            defaultRequest { url("https://sync.example.org") }
+        }
         MobileSyncLogging.configure(sink, DEBUG, FULL)
-        client.get("/auth/v1/sync") { logSyncRequest(client = client) }
-        assertTrue(entries.isEmpty())
+        client.get("/auth/v1/sync")
+        assertTrue(entries.any { "--> GET https://sync.example.org:443/auth/v1/sync" in it })
+        assertFalse(entries.any { "localhost" in it })
     }
 
     @Test
@@ -329,35 +329,32 @@ class SyncHttpDetailsTest {
         val text = """{"success":true,"data":{"id":"user-id","email":"a@example.com","fullName":"A Name",
             "avatars":{"medium":"https://example.org/image?signature=secret"},"idToken":"secret-id",
             "code":"secret-code","credentials":{"password":"secret"},"firstName":"echo secret-access"}}"""
-        val client = HttpClient(MockEngine { respond(text) })
+        val client = syncClient("https://example.org/auth") { respond(text) }
         MobileSyncLogging.configure(sink, DEBUG, FULL)
-        val response = client.get("https://example.org/auth/v1/users/profile") {
+        client.get("https://example.org/auth/v1/users/profile") {
             header("x-auth-token", "secret-access")
-            logSyncRequest()
         }
-        response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()).jsonObject)
         assertTrue(entries.any { "user-id" in it && "a@example.com" in it && "A Name" in it })
         assertFalse(entries.any { "secret" in it })
     }
 
     @Test
     fun `an in flight response never crosses a recording boundary even when reusing the sink`() = runTest {
-        val body = Json.parseToJsonElement("""{"data":{"fullName":"private name"}}""").jsonObject
+        val body = """{"data":{"fullName":"private name"}}"""
         val second = mutableListOf<String>()
-        val otherSink = MobileSyncLogSink { _, _, message -> second += message }
+        val otherSink = MobileSyncLogSink { level, _, message -> second += "$level $message" }
         for (start in listOf(SAFE, FULL)) {
             for (end in listOf(null, sink, otherSink)) {
                 val started = CompletableDeferred<Unit>()
                 val finish = CompletableDeferred<Unit>()
-                val client = HttpClient(MockEngine {
+                val client = syncClient {
                     started.complete(Unit)
                     finish.await()
-                    respond(body.toString())
-                })
+                    respond(body)
+                }
                 MobileSyncLogging.configure(sink, DEBUG, start)
                 val call = launch {
-                    val response = client.get("https://example.org/v1/users/profile") { logSyncRequest() }
-                    response.logSyncResponse(body)
+                    client.get("https://example.org/v1/users/profile")
                 }
                 started.await()
                 MobileSyncLogging.configure(sink, DEBUG)
@@ -367,24 +364,105 @@ class SyncHttpDetailsTest {
                 client.close()
             }
         }
-        assertEquals(3, entries.size)
-        assertTrue(entries.all { "--> GET" in it })
-        assertEquals(emptyList(), second)
+        val details = entries.filter { it.startsWith("DEBUG ") }
+        assertEquals(3, details.size)
+        assertTrue(details.all { "--> GET" in it })
+        assertFalse(second.any { it.startsWith("DEBUG ") })
+        assertFalse((entries + second).any { "private name" in it })
     }
 
     @Test
-    fun `a redirect cannot opt another endpoint into full logging`() = runTest {
-        val client = HttpClient(MockEngine { request ->
-            if (request.url.host == "example.org") {
-                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://login.example.com/oauth2/auth?code=secret"))
+    fun `full does not consume a streaming response or log unknown routes`() = runTest {
+        val client = syncClient { respond("""{"value":"private"}""") }
+        MobileSyncLogging.configure(sink, DEBUG, FULL)
+        client.prepareGet("https://example.org/v1/sync").execute { response ->
+            assertEquals("""{"value":"private"}""", response.bodyAsText())
+        }
+        client.post("https://example.org/other") { setBody("private") }
+        assertFalse(entries.any { "private" in it })
+        client.close()
+    }
+
+    @Test
+    fun `without a sync base full keeps sync and profile calls summary only`() = runTest {
+        val client = HttpClient(MockEngine { respond("""{"data":{"fullName":"private"}}""") }) {
+            installHttpLogging("SyncHttp")
+        }
+        MobileSyncLogging.configure(sink, DEBUG, FULL)
+        client.get("https://example.org/v1/sync")
+        client.get("https://example.org/v1/users/profile")
+        assertEquals(4, entries.size)
+        assertTrue(entries.all { it.startsWith("INFO ") && "private" !in it })
+        client.close()
+    }
+
+    @Test
+    fun `full excludes requests and responses outside the configured sync base`() = runTest {
+        val client = syncClient {
+            respond("""{"data":{"fullName":"private response"}}""", headers = headersOf("X-Trace", "private trace"))
+        }
+        MobileSyncLogging.configure(sink, DEBUG, FULL)
+        val otherBases = listOf(
+            "https://other.example.org", "https://example.org/contacts", "https://example.org:8443", "http://example.org"
+        )
+        for (base in otherBases) {
+            client.post("$base/v1/sync") {
+                header("X-Device", "private device")
+                contentType(ContentType.Application.Json)
+                setBody("""{"value":"private request"}""")
+            }
+            client.get("$base/v1/users/profile")
+        }
+        assertTrue(entries.any { "200 POST /v1/sync" in it })
+        assertFalse(entries.any { it.startsWith("DEBUG ") || "private" in it }, entries.toString())
+        client.close()
+    }
+
+    @Test
+    fun `full skips response details when Ktor rewrites the method or destination before sending`() = runTest {
+        val sync = "https://example.org/v1/sync"
+        val body = """{"data":{"fullName":"private name"}}"""
+        MobileSyncLogging.configure(sink, DEBUG, FULL)
+        for ((method, destination) in listOf(
+            HttpMethod.Post to sync,
+            HttpMethod.Get to "https://other.example.org/v1/sync",
+            HttpMethod.Get to "https://example.org/v1/users/profile"
+        )) {
+            entries.clear()
+            val client = syncClient { request ->
+                assertEquals(method, request.method)
+                assertEquals(destination, request.url.toString())
+                respond(body, headers = headersOf("X-Trace", "private trace"))
+            }
+            client.monitor.subscribe(HttpRequestIsReadyForSending) { request ->
+                request.method = method
+                request.url(destination)
+            }
+            assertEquals(body, client.get(sync).bodyAsText())
+            client.close()
+            assertTrue(entries.any { "DEBUG SyncHttp --> GET" in it })
+            assertTrue(entries.any { "INFO SyncHttp <-- 200" in it })
+            assertFalse(entries.any { "DEBUG SyncHttp <--" in it || "private" in it }, entries.toString())
+        }
+    }
+
+    @Test
+    fun `a sync redirect keeps the status and skips the redirect body and destination details`() = runTest {
+        val client = syncClient { request ->
+            if (request.url.encodedPath == "/v1/sync") {
+                val location = "https://example.org/v1/users/profile?session=secret-session"
+                respond("<html>Go to $location</html>", HttpStatusCode.Found, headersOf(HttpHeaders.Location, location))
             } else {
                 respond("""{"data":{"fullName":"secret"}}""")
             }
-        }) { installHttpLogging("SyncHttp") }
+        }
         MobileSyncLogging.configure(sink, DEBUG, FULL)
-        val response = client.get("https://example.org/v1/users/profile") { logSyncRequest(client = client) }
-        response.logSyncResponse(Json.parseToJsonElement(response.bodyAsText()).jsonObject)
-        assertTrue(entries.any { "GET /oauth2/auth" in it })
-        assertFalse(entries.any { "secret" in it })
+        val response = client.get("https://example.org/v1/sync")
+        assertTrue("secret" in response.bodyAsText())
+        assertTrue(entries.any { "302 GET /v1/sync" in it })
+        assertTrue(entries.any { "302 GET https://example.org" in it && "Location=[redacted]" in it })
+        assertTrue(entries.any { "200 GET /v1/users/profile" in it })
+        assertFalse(entries.any { "secret" in it || "<html>" in it }, entries.toString())
+        client.close()
     }
 }

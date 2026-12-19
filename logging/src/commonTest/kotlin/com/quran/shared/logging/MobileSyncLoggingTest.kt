@@ -146,9 +146,9 @@ class MobileSyncLoggingTest {
         )
         mobileSyncLogger("SyncHttp").i { "summary" }
         val writer = checkNotNull(fullDebugWriter())
-        writer.logDetails { error("Formatting failed") }
+        writer.logDetails("SyncHttp") { error("Formatting failed") }
         assertFailsWith<CancellationException> {
-            writer.logDetails { throw CancellationException() }
+            writer.logDetails("SyncHttp") { throw CancellationException() }
         }
     }
 
@@ -157,7 +157,7 @@ class MobileSyncLoggingTest {
         val sink = MobileSyncLogSink { severity, tag, message -> entries += Entry(severity, tag, message) }
         MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
         val writer = checkNotNull(fullDebugWriter())
-        writer.logDetails {
+        writer.logDetails("SyncHttp") {
             MobileSyncLogging.configure(sink, MobileSyncLogSeverity.DEBUG, MobileSyncLogDetail.FULL)
             "private"
         }

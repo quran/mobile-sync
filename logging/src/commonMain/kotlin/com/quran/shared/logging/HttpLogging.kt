@@ -4,14 +4,16 @@ import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.HttpClientCall
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.isSaved
-import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.HttpSendPipeline
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.utils.unwrapCancellationException
+import io.ktor.http.DEFAULT_PORT
 import io.ktor.http.HttpMethod
-import io.ktor.http.content.OutgoingContent
+import io.ktor.http.URLBuilder
+import io.ktor.http.Url
 import io.ktor.http.encodedPath
+import io.ktor.util.AttributeKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,25 +23,43 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.native.HiddenFromObjC
 import kotlin.time.TimeSource
 
-/**
- * Summarizes each call. Only FULL can include a token or revocation error, never the token response.
- * The sync and profile endpoints opt into extra details separately.
- * Build these directly from the call. Formatted HTTP dumps can include secrets even on their first
- * line (a redirect URL, custom status text or an exception message). [redact] only sees safe summaries.
- */
+private const val SYNC = "/v1/sync"
+internal const val PROFILE = "/v1/users/profile"
+private val routes = listOf(SYNC, PROFILE, "/oauth2/token", "/oauth2/revoke", "/oauth2/sessions/logout", "/oauth2/auth")
+private val syncRequests = setOf("GET $SYNC", "POST $SYNC", "GET $PROFILE")
+private val recordingKey = AttributeKey<DiagnosticLogWriter>("MobileSyncRecording")
+
+/** Log summaries and filtered OAuth errors. Sync and profile details require a configured base URL. */
 @HiddenFromObjC
-fun HttpClientConfig<*>.installHttpLogging(tag: String, redact: (String) -> String = { it }) {
+fun HttpClientConfig<*>.installHttpLogging(tag: String, redact: (String) -> String = { it }) =
+    installHttpLogging(tag, syncBaseUrl = null, redact = redact)
+
+/** Limit FULL sync and profile details to the exact endpoints under the absolute [syncBaseUrl]. */
+@HiddenFromObjC
+fun HttpClientConfig<*>.installHttpLogging(tag: String, syncBaseUrl: String?, redact: (String) -> String = { it }) {
+    val syncBase = syncBaseUrl?.let { base ->
+        URLBuilder(base).takeIf { it.protocolOrNull != null && it.host.isNotEmpty() }?.build()
+    }
     val logger = mobileSyncLogger(tag)
     install(createClientPlugin("MobileSyncHttpLogging") {
-        client.attributes.put(logsAtSend, Unit)
+        // Consume the writer on the first send. Check the resolved destination on every send
+        // because other Ktor plugins can copy a builder before we consume its attributes.
+        onRequest { request, _ ->
+            fullDebugWriter()?.let { request.attributes.put(recordingKey, it) }
+        }
         client.sendPipeline.intercept(HttpSendPipeline.Monitoring) {
-            context.logPreparedSyncRequest(subject as? OutgoingContent)
-            val request = context.logLabel()
-            val authWriter = when (request) {
-                "POST /oauth2/token", "POST /oauth2/revoke" -> fullDebugWriter()
-                else -> null
+            val writer = context.attributes.takeOrNull(recordingKey)
+            val path = context.url.encodedPath
+            val route = routes.firstOrNull { path.endsWith(it) } ?: "other"
+            val method = when (context.method) {
+                HttpMethod.Get -> "GET"
+                HttpMethod.Post -> "POST"
+                else -> "OTHER"
             }
+            val request = "$method $route"
             logger.i { redact("--> $request") }
+            val recordSync = writer != null && request in syncRequests && syncBase?.matches(context.url, route) == true
+            if (recordSync) writer.logDetails(tag) { context.syncRequestDetails(route) }
             val start = TimeSource.Monotonic.markNow()
             val call = try {
                 proceed() as? HttpClientCall
@@ -50,15 +70,28 @@ fun HttpClientConfig<*>.installHttpLogging(tag: String, redact: (String) -> Stri
                 if (failure is CancellationException) logger.i { message } else logger.w { message }
                 throw cause
             }
-            if (call != null) {
-                logger.i { redact("<-- ${call.response.status.value} $request (${start.elapsedNow().inWholeMilliseconds}ms)") }
-                if (authWriter != null && call.response.status.value in 400..599 && call.response.isSaved) {
-                    authWriter.logDetails(tag) { call.oauthError(request) }
-                }
+            val response = call?.response ?: return@intercept
+            logger.i { redact("<-- ${response.status.value} $request (${start.elapsedNow().inWholeMilliseconds}ms)") }
+            if (writer == null || !response.isSaved) return@intercept
+            if (recordSync) {
+                // Ktor can still rewrite the request after monitoring. Only apply the original
+                // route's filtering to a response from that same endpoint and method.
+                val sent = call.request
+                if (sent.method.value != method || !syncBase.matches(URLBuilder(sent.url), route)) return@intercept
+                writer.whileRecording { writer.logSyncResponse(tag, route, response) }
+            } else if (syncBaseUrl == null && response.status.value in 400..599 &&
+                (request == "POST /oauth2/token" || request == "POST /oauth2/revoke")
+            ) {
+                writer.logDetails(tag) { call.oauthError(request) }
             }
         }
     })
 }
+
+private fun Url.matches(target: URLBuilder, route: String): Boolean =
+    protocol == target.protocol && host.equals(target.host, ignoreCase = true) &&
+        port == (target.port.takeUnless { it == DEFAULT_PORT } ?: target.protocol.defaultPort) &&
+        target.encodedPath == encodedPath.trimEnd('/') + route
 
 // Only inspect an already buffered failure so the OIDC library still receives the original response.
 private suspend fun HttpClientCall.oauthError(label: String): String? {
@@ -73,18 +106,3 @@ private suspend fun HttpClientCall.oauthError(label: String): String? {
     }
     return "<-- ${response.status.value} $label $error"
 }
-
-private fun HttpRequestBuilder.logLabel(): String {
-    val method = when (this.method) {
-        HttpMethod.Get -> "GET"
-        HttpMethod.Post -> "POST"
-        else -> "OTHER"
-    }
-    val path = url.encodedPath
-    val route = routes.firstOrNull { path.endsWith(it) } ?: "other"
-    return "$method $route"
-}
-
-private val routes = listOf(
-    "/v1/sync", "/v1/users/profile", "/oauth2/token", "/oauth2/revoke", "/oauth2/sessions/logout", "/oauth2/auth"
-)

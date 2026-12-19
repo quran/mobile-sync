@@ -162,6 +162,15 @@ failure type. Debug adds operational details such as merge counts. No user conte
 **`FULL` is for a private recording with explicit consent.** It adds details at `DEBUG`.
 At `INFO` or higher, both modes produce the same logs.
 
+The SDK configures its Ktor clients automatically. If you construct a `SyncApi` with your own
+client, use `installHttpLogging("SyncHttp", syncBaseUrl = baseUrl)` with the service's absolute
+base URL, including any path prefix such as `/auth`. Without that URL, sync and profile calls
+produce only summaries. FULL details require an exact match on scheme, host, effective port and
+endpoint path after Ktor applies client defaults.
+
+The logger skips 3xx response bodies and leaves streaming bodies untouched. In `FULL`, it parses
+buffered JSON separately for filtering, so large syncs can take longer while recording.
+
 - Sync requests and responses include the parsed JSON, including new fields, unexpected types and
   error bodies. Large response pages split into batches of up to 20 mutations. Malformed sync
   responses and unquoted values get a filtered preview of up to 64 KiB of UTF-8 text before JSON

@@ -435,7 +435,7 @@ internal class SyncClient(
             now: () -> Long = { Clock.System.now().toEpochMilliseconds() }
         ): SyncClient {
             lateinit var client: SyncClient
-            val httpClient = createSyncHttpClient(engine)
+            val httpClient = createSyncHttpClient(environment.endPointURL, engine)
             val api = SyncApi(httpClient, environment.endPointURL) { client.requestHeaders() }
             val engine = SyncEngineV2(database, api, syncTypes(database), ENGINE_VERSION)
             val profiles = ProfileRefresher(ProfileApi(httpClient, environment), account, gate, dispatcher, now)
@@ -458,9 +458,9 @@ internal class SyncClient(
          * ignores the connect timeout and uses the socket timeout as the request's idle timeout, so on iOS the 60 s
          * idle timeout covers connecting too.
          */
-        internal fun createSyncHttpClient(engine: HttpClientEngine? = null): HttpClient {
+        internal fun createSyncHttpClient(syncBaseUrl: String, engine: HttpClientEngine? = null): HttpClient {
             val configure: HttpClientConfig<*>.() -> Unit = {
-                installHttpLogging(tag = "SyncHttp")
+                installHttpLogging(tag = "SyncHttp", syncBaseUrl = syncBaseUrl)
                 install(HttpTimeout) {
                     connectTimeoutMillis = SYNC_CONNECT_TIMEOUT_MS
                     socketTimeoutMillis = SYNC_SOCKET_TIMEOUT_MS

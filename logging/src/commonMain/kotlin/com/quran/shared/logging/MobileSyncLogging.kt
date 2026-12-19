@@ -108,9 +108,12 @@ internal class DiagnosticLogWriter(
 ) : LogWriter() {
     // Never send a private message through Kermit's mutable routing. A new recording can begin
     // while a request is in flight or while a large response is being formatted.
-    inline fun logDetails(tag: String = "SyncHttp", message: () -> String?) = tryLog {
-        if (this !== fullDebugWriter()) return@tryLog
-        val text = message() ?: return@tryLog
+    inline fun whileRecording(block: () -> Unit) = tryLog {
+        if (this === fullDebugWriter()) block()
+    }
+
+    inline fun logDetails(tag: String, message: () -> String?) = whileRecording {
+        val text = message() ?: return@whileRecording
         if (this === fullDebugWriter()) emit(Severity.Debug, tag, text)
     }
 

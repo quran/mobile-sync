@@ -60,6 +60,7 @@ class SyncHttpClientTest {
     /** The production client on a mock engine that runs on the test's virtual clock. */
     private fun TestScope.syncClient(handler: MockRequestHandler) =
         SyncClient.createSyncHttpClient(
+            "https://apis.quran.foundation/auth",
             MockEngine(
                 MockEngineConfig().apply {
                     dispatcher = StandardTestDispatcher(testScheduler)

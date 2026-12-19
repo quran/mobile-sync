@@ -1,8 +1,6 @@
 package com.quran.shared.pipeline.profile
 
 import com.quran.shared.auth.model.FetchedProfile
-import com.quran.shared.logging.logSyncRequest
-import com.quran.shared.logging.logSyncResponse
 import com.quran.shared.pipeline.SynchronizationEnvironment
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -38,14 +36,10 @@ internal class ProfileApi(
     suspend fun fetch(headers: Map<String, String>, fetchedAt: () -> Long): FetchedProfile {
         val response = httpClient.get("${environment.endPointURL}/v1/users/profile") {
             headers { headers.forEach { (key, value) -> append(key, value) } }
-            logSyncRequest(client = httpClient)
         }
         val text = response.bodyAsText()
-        if (!response.status.isSuccess()) {
-            response.logSyncResponse()
-            throw ProfileHttpException(response.status.value)
-        }
-        return parseProfile(text, fetchedAt(), response::logSyncResponse)
+        if (!response.status.isSuccess()) throw ProfileHttpException(response.status.value)
+        return parseProfile(text, fetchedAt())
     }
 }
 
@@ -54,10 +48,9 @@ internal class ProfileApi(
  * The name is `fullName`, or the first and last names joined when it is empty; blank fields are null. The photo is
  * [avatarUrl]'s.
  */
-internal fun parseProfile(text: String, fetchedAt: Long, onParsed: (JsonObject) -> Unit = {}): FetchedProfile {
+internal fun parseProfile(text: String, fetchedAt: Long): FetchedProfile {
     val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         ?: throw UnexpectedProfileResponseException("not a JSON object")
-    onParsed(root)
     if ((root["success"] as? JsonPrimitive)?.booleanOrNull == false) {
         throw UnexpectedProfileResponseException("success is false")
     }

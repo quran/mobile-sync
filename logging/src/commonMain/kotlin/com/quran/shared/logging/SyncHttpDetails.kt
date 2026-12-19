@@ -1,119 +1,91 @@
 package com.quran.shared.logging
 
-import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.request
-import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.Url
 import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.TextContent
 import io.ktor.http.headers
 import io.ktor.http.isSuccess
-import io.ktor.util.AttributeKey
 import io.ktor.util.StringValues
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlin.native.HiddenFromObjC
 
-private const val PROFILE = "/v1/users/profile"
-private const val SYNC = "/v1/sync"
 private const val MUTATIONS_PER_RECORD = 20
 internal val syncParameters = listOf("mutationsSince", "page", "limit", "lastMutationAt")
 
-internal val logsAtSend = AttributeKey<Unit>("MobileSyncLogsAtSend")
-private val recordingKey = AttributeKey<Recording>("MobileSyncRecording")
-private class Recording(
-    val writer: DiagnosticLogWriter,
-    val url: Url,
-    val label: String,
-    val profile: Boolean,
-    val body: JsonObject?,
-    val logAtSend: Boolean
-)
-
-/** Pass the sending [client] to include headers added by Ktor. Only record the endpoint's own JSON. */
-@HiddenFromObjC
-fun HttpRequestBuilder.logSyncRequest(body: JsonObject? = null, client: HttpClient? = null) {
-    val writer = fullDebugWriter() ?: return
-    if (url.host.isEmpty()) return // build() would set the host before Ktor's DefaultRequest resolves it.
-    val target = url.build()
-    val route = when {
-        target.encodedPath.endsWith(SYNC) && (method == HttpMethod.Get || method == HttpMethod.Post) -> SYNC
-        target.encodedPath.endsWith(PROFILE) && method == HttpMethod.Get -> PROFILE
-        else -> return
-    }
+private fun Url.label(method: HttpMethod, route: String): String {
+    val path = if (encodedPath == "/auth$route") encodedPath else route
     val query = syncParameters.mapNotNull { key ->
-        target.parameters[key]?.toLongOrNull()?.let { "$key=$it" }
+        parameters[key]?.toLongOrNull()?.let { "$key=$it" }
     }.joinToString("&")
-    val path = if (target.encodedPath == "/auth$route") "/auth$route" else route
-    val label = "${method.value} ${target.protocol.name}://${target.host}:${target.port}$path" +
+    return "${method.value} ${protocol.name}://$host:$port$path" +
         if (query.isEmpty()) "" else "?$query"
-    val recording = Recording(writer, target, label, route == PROFILE, body, client?.attributes?.contains(logsAtSend) == true)
-    attributes.put(recordingKey, recording)
-    // Ktor adds default headers after the request block. Standalone clients without the plugin
-    // can still record the headers explicitly supplied by the caller.
-    if (!recording.logAtSend) recording.logRequest(headers)
 }
 
-internal fun HttpRequestBuilder.logPreparedSyncRequest(content: OutgoingContent?) {
-    val recording = attributes.getOrNull(recordingKey) ?: return
-    if (recording.logAtSend && url.build() == recording.url) recording.logRequest(headers, content)
-}
-
-private fun Recording.logRequest(supplied: HeadersBuilder, content: OutgoingContent? = null) {
-    writer.logDetails {
-        val requestHeaders = headers {
-            appendAll(supplied.build())
-            if (content != null) {
-                appendAll(content.headers)
-                content.contentType?.let { set(HttpHeaders.ContentType, it.toString()) }
-                content.contentLength?.let { set(HttpHeaders.ContentLength, it.toString()) }
-            }
-        }
-        val redaction = DiagnosticRedaction(url, requestHeaders)
-        val payload = if (body == null || profile) "" else " ${redaction.sync(body)}"
-        "--> $label${requestHeaders.diagnosticHeaders(redaction)}$payload"
+// Ktor has resolved default URLs and headers and rendered the sync POST as TextContent by now.
+internal fun HttpRequestBuilder.syncRequestDetails(route: String): String {
+    val target = Url(url)
+    val content = body as OutgoingContent
+    val supplied = headers {
+        appendAll(headers.build())
+        appendAll(content.headers)
+        content.contentType?.let { set(HttpHeaders.ContentType, it.toString()) }
+        content.contentLength?.let { set(HttpHeaders.ContentLength, it.toString()) }
     }
+    val redaction = DiagnosticRedaction(target, supplied)
+    val payload = if (method == HttpMethod.Post && content is TextContent) {
+        " ${redaction.sync(Json.parseToJsonElement(content.text))}"
+    } else ""
+    return "--> ${target.label(method, route)}${supplied.diagnosticHeaders(redaction)}$payload"
 }
 
-/**
- * Use the endpoint's JSON even for errors and unexpected response shapes. Only sync accepts a
- * bounded preview when parsing fails. Profiles always use a small set of fields on success.
- */
-@HiddenFromObjC
-fun HttpResponse.logSyncResponse(body: JsonElement? = null, malformedText: String? = null) {
-    val recording = request.attributes.getOrNull(recordingKey) ?: return
-    if (request.url != recording.url) return // Never follow a redirect into another endpoint's payload.
+internal suspend fun DiagnosticLogWriter.logSyncResponse(tag: String, route: String, response: HttpResponse) {
+    val url = response.request.url
+    val redaction = DiagnosticRedaction(url, response.request.headers, response.headers)
+    val label = url.label(response.request.method, route)
+    val prefix = "<-- ${response.status.value} $label${response.headers.diagnosticHeaders(redaction)}"
+    val profile = route == PROFILE
+    // Redirect bodies can repeat the full destination URL, including its private query parameters.
+    if (response.status.value in 300..399 || (profile && !response.status.isSuccess())) {
+        return logDetails(tag) { prefix }
+    }
+
+    val text = response.bodyAsText()
+    val body = try {
+        Json.parseToJsonElement(text)
+    } catch (_: IllegalArgumentException) {
+        return logDetails(tag) {
+            if (profile) prefix else "$prefix invalid JSON, preview=" + JsonPrimitive(redaction.preview(text))
+        }
+    }
     val root = body as? JsonObject
+    if (profile) return logDetails(tag) {
+        if (root == null) prefix else "$prefix ${redaction.profile(root)}"
+    }
+
     val data = root?.get("data") as? JsonObject
-    val largePage = (data?.get("mutations") as? JsonArray)?.takeIf {
-        !recording.profile && it.size > MUTATIONS_PER_RECORD
+    val page = data?.get("mutations") as? JsonArray
+    if (page == null || page.size <= MUTATIONS_PER_RECORD) {
+        return logDetails(tag) { "$prefix ${redaction.sync(body)}" }
     }
-    val redaction by lazy(LazyThreadSafetyMode.NONE) { DiagnosticRedaction(request.url, request.headers, headers) }
-    recording.writer.logDetails {
-        val payload = when {
-            recording.profile -> if (status.isSuccess() && root != null) redaction.profile(root) else ""
-            largePage != null -> {
-                // Remove the array before filtering or serializing. A page can contain 1,000 long notes.
-                redaction.sync(JsonObject(root + ("data" to JsonObject(data - "mutations"))))
-            }
-            body != null -> redaction.sync(body)
-            malformedText != null -> "invalid JSON, preview=" + JsonPrimitive(redaction.preview(malformedText))
-            else -> ""
-        }
-        "<-- ${status.value} ${recording.label}${headers.diagnosticHeaders(redaction)} $payload"
+    // Keep every note, but never format an entire first-sync page as one string.
+    logDetails(tag) {
+        val metadata = JsonObject(root + ("data" to JsonObject(data - "mutations")))
+        "$prefix ${redaction.sync(metadata)}"
     }
-    if (largePage == null) return
-    for (start in largePage.indices step MUTATIONS_PER_RECORD) {
-        recording.writer.logDetails {
-            val end = minOf(start + MUTATIONS_PER_RECORD, largePage.size)
-            val batch = redaction.sync(JsonArray(largePage.subList(start, end)))
-            "<-- ${recording.label} mutations ${start + 1}-$end/${largePage.size} $batch"
+    for (start in page.indices step MUTATIONS_PER_RECORD) {
+        logDetails(tag) {
+            val end = minOf(start + MUTATIONS_PER_RECORD, page.size)
+            val batch = redaction.sync(JsonArray(page.subList(start, end)))
+            "<-- $label mutations ${start + 1}-$end/${page.size} $batch"
         }
     }
 }
