@@ -10,6 +10,7 @@ import com.quran.shared.auth.model.ProfileFetchSession
 import com.quran.shared.auth.model.TokenResponse
 import com.quran.shared.auth.model.UserInfo
 import com.quran.shared.auth.model.parseIdTokenUser
+import com.quran.shared.auth.model.platformAuthenticationErrorOrNull
 import com.quran.shared.auth.model.withProfile
 import com.quran.shared.auth.persistence.AuthStorage
 import com.quran.shared.auth.utils.currentTimeMillis
@@ -137,7 +138,7 @@ class OidcAuthRepository(
                 logger.i { "Login ended without a session: ${e::class.simpleName}" }
             } else {
                 // The OIDC exception and its causes can quote a callback URL or response body.
-                val reason = if (e is InvalidIdTokenException) e.reason else e::class.simpleName
+                val reason = e.safeLoginFailureReason()
                 logger.e { "Login failed: $reason" }
             }
             throw e
@@ -295,6 +296,17 @@ class OidcAuthRepository(
      */
     private fun Exception.isExpectedLoginEnd(): Boolean =
         this is OpenIdConnectException.AuthenticationCancelled || this is LoginSupersededException
+
+    private fun Exception.safeLoginFailureReason(): String {
+        if (this is InvalidIdTokenException) return reason
+        val typeName = this::class.simpleName ?: "Exception"
+        val platformError = platformAuthenticationErrorOrNull()
+        return if (platformError != null) {
+            "$typeName (${platformError.formatSummary()})"
+        } else {
+            typeName
+        }
+    }
 
     /** Starts a token exchange, or waits on the one already running and returns null. */
     private suspend fun beginReplacementTokenExchange(): TokenExchange? {
@@ -489,7 +501,14 @@ class OidcAuthRepository(
             RemoteLogoutMode.TOKEN_REVOCATION_ONLY
         )
         failures.forEach { failure ->
-            logger.w { "Remote logout cleanup failed: ${failure.operation} (${failure.exception::class.simpleName})" }
+            val typeName = failure.exception::class.simpleName ?: "Exception"
+            val platformError = failure.exception.platformAuthenticationErrorOrNull()
+            val detail = if (platformError != null) {
+                "$typeName, ${platformError.formatSummary()}"
+            } else {
+                typeName
+            }
+            logger.w { "Remote logout cleanup failed: ${failure.operation} ($detail)" }
         }
     }
 

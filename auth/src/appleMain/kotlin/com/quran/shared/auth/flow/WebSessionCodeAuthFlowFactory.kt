@@ -1,5 +1,6 @@
 package com.quran.shared.auth.flow
 
+import com.quran.shared.auth.model.PlatformAuthenticationCauseException
 import kotlinx.coroutines.runBlocking
 import org.publicvalue.multiplatform.oidc.OpenIdConnectClient
 import org.publicvalue.multiplatform.oidc.OpenIdConnectException
@@ -25,9 +26,9 @@ internal class WebSessionCodeAuthFlowFactory : CodeAuthFlowFactory {
         object : PreferencesCodeAuthFlow(client, preferences) {
             override suspend fun startLoginFlow(request: AuthCodeRequest) = wrapExceptions {
                 val redirectUrl = request.url.parameters["redirect_uri"].orEmpty()
-                if (!startWebAuthenticationSession(request.url, redirectUrl, preferences)) {
-                    throw OpenIdConnectException.AuthenticationCancelled()
-                }
+                handleWebAuthenticationSessionOutcome(
+                    outcome = startWebAuthenticationSession(request.url, redirectUrl, preferences),
+                )
             }
         }
 
@@ -35,9 +36,41 @@ internal class WebSessionCodeAuthFlowFactory : CodeAuthFlowFactory {
         object : PreferencesEndSessionFlow(client, preferences) {
             override suspend fun startLogoutFlow(request: EndSessionRequest) = wrapExceptions {
                 val redirectUrl = request.url.parameters["post_logout_redirect_uri"].orEmpty()
-                if (!startWebAuthenticationSession(request.url, redirectUrl, preferences)) {
-                    throw OpenIdConnectException.AuthenticationCancelled("Logout Cancelled")
-                }
+                handleWebAuthenticationSessionOutcome(
+                    outcome = startWebAuthenticationSession(request.url, redirectUrl, preferences),
+                    cancelledMessage = "Logout Cancelled",
+                )
             }
         }
+}
+
+internal fun handleWebAuthenticationSessionOutcome(
+    outcome: WebAuthenticationSessionOutcome,
+    cancelledMessage: String? = null,
+) {
+    when (outcome) {
+        WebAuthenticationSessionOutcome.Completed -> Unit
+        WebAuthenticationSessionOutcome.Cancelled -> {
+            if (cancelledMessage != null) {
+                throw OpenIdConnectException.AuthenticationCancelled(cancelledMessage)
+            } else {
+                throw OpenIdConnectException.AuthenticationCancelled()
+            }
+        }
+        is WebAuthenticationSessionOutcome.Failed -> {
+            throw outcome.toAuthenticationFailure()
+        }
+    }
+}
+
+internal fun WebAuthenticationSessionOutcome.Failed.toAuthenticationFailure():
+    OpenIdConnectException.AuthenticationFailure {
+    val cause = PlatformAuthenticationCauseException(
+        platformError = error,
+        isNetworkError = isNetworkError,
+    )
+    return OpenIdConnectException.AuthenticationFailure(
+        message = cause.message ?: "Web authentication session failed",
+        cause = cause,
+    )
 }
